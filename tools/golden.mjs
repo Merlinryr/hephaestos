@@ -66,8 +66,11 @@ async function diff([a, b]) {
 const b = await launch(['--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader'])
 mkdirSync(outDir, { recursive: true })
 let failed = scenes.length === 0
+let page
 for (const s of scenes) {
-  const page = await b.open({ scene: s.name, caps })
+  // One live page at a time: earlier pages would keep rendering on SwiftShader's CPU and starve this one.
+  await page?.close()
+  page = await b.open({ scene: s.name, caps })
   const { status } = await page.evaluate(() => __heph.state())
   const ref = new URL(`${s.name}.png`, goldenDir)
   if (status !== 'running') {

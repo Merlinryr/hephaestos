@@ -35,6 +35,10 @@ export interface PassContext {
   buffer: (name: string) => GPUBuffer
 }
 
+/**
+ * A name in both `reads` and `writes` (transients) means sample, then write a new version in other memory: `read` and `write` give
+ * different textures and the pass must cover the target fully. A name only in `writes` means draw on top (loadOp 'load', blending).
+ */
 export interface Pass {
   name: string
   kind: 'render' | 'compute'

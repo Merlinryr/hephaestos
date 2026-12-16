@@ -57,10 +57,10 @@ export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Fac
       ? `#${k}`
       : ''}`, decl, size))
   })
-  const at = (name: string, k: number): T | B => {
-    const r = plan.resources[name]
+  const at = (key: string, k: number): T | B => {
+    const r = plan.resources[key]
     if (!r)
-      throw new Error(`resource ${name} is not in the compiled graph`)
+      throw new Error(`resource ${key} is not in the compiled graph`)
     const pair = slots[r.slot]!
     return pair[k % pair.length]!
   }
@@ -68,9 +68,9 @@ export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Fac
     slots,
     bytes,
     /** History: last frame's. */
-    read: (name: string, frame: number) => at(name, frame + 1) as T,
+    read: (key: string, frame: number) => at(key, frame + 1) as T,
     /** History: this frame's. */
-    write: (name: string, frame: number) => at(name, frame) as T,
-    buffer: (name: string) => at(name, 0) as B,
+    write: (key: string, frame: number) => at(key, frame) as T,
+    buffer: (key: string) => at(key, 0) as B,
   }
 }

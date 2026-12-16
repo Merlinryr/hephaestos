@@ -39,7 +39,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
   let plan: Plan | undefined
   let dev: { gpu: Gpu, profiler: Profiler, buffer: GPUBuffer, group: GPUBindGroup } | undefined
   let pool: ReturnType<typeof allocate<GPUTexture, GPUBuffer>> | undefined
-  let ctx: PassContext | undefined
+  let ctxs = new Map<Pass, PassContext>()
   // Passes touching a history resource re-run setup every frame: their bindings swap with the parity.
   let perFrame: Pass[] = []
   let canvas: GPUTexture | undefined
@@ -76,21 +76,32 @@ export function createGraph(onFrame: (t: Timing) => void) {
       }),
       buffer: (name, d) => buffer(gpu, name, d.size, d.usage),
     })
-    ctx = {
-      gpu,
-      caps: gpu.caps,
-      frame: group,
-      renderSize: render,
-      outputSize: output,
-      read: n => n === CANVAS
-        ? canvas!
-        : p.read(n, frame),
-      write: n => n === CANVAS
-        ? canvas!
-        : p.write(n, frame),
-      buffer: n => p.buffer(n),
+    const { access } = plan
+    // Each pass resolves names to the versions it reads and writes.
+    const at = (pass: Pass, n: string, mode: 'read' | 'write'): string => {
+      const a = access[pass.name]![n]
+      if (!a)
+        throw new Error(`pass ${pass.name} does not declare ${n}`)
+      return a[mode]
     }
-    plan.order.forEach(pass => pass.setup?.(ctx!))
+    ctxs = new Map(plan.order.map(pass => [
+      pass,
+      {
+        gpu,
+        caps: gpu.caps,
+        frame: group,
+        renderSize: render,
+        outputSize: output,
+        read: n => n === CANVAS
+          ? canvas!
+          : p.read(at(pass, n, 'read'), frame),
+        write: n => n === CANVAS
+          ? canvas!
+          : p.write(at(pass, n, 'write'), frame),
+        buffer: n => p.buffer(at(pass, n, 'read')),
+      },
+    ]))
+    plan.order.forEach(pass => pass.setup?.(ctxs.get(pass)!))
     const history = new Set(Object.keys(plan.resources).filter(n => lifetime(plan!.resources[n]!.decl) === 'history'))
     perFrame = plan.order.filter(pass => pass.setup && [
       ...pass.reads,
@@ -191,7 +202,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
       const { gpu, profiler } = dev
       const order = plan.order
       canvas = target
-      perFrame.forEach(pass => pass.setup!(ctx!))
+      perFrame.forEach(pass => pass.setup!(ctxs.get(pass)!))
       Object.assign(uniforms, {
         frame,
         renderSize: [...render],
@@ -203,7 +214,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
       order.forEach((pass, i) => {
         profiler.mark(encoder, i)
         const t0 = performance.now()
-        pass.record(encoder, ctx!)
+        pass.record(encoder, ctxs.get(pass)!)
         profiler.cpu(pass.name, performance.now() - t0)
       })
       profiler.mark(encoder, order.length)
@@ -218,13 +229,19 @@ export function createGraph(onFrame: (t: Timing) => void) {
     profile: (): Record<string, Timing> => required(dev).profiler.profile(),
     /** The compiled frame as JSON: pass order, culled and disabled passes, resources with their memory and aliasing. */
     dump() {
-      const { order, culled, resources, slots } = required(plan)
+      const { order, culled, resources, slots, access } = required(plan)
       const bytes = required(pool).bytes
       const names = Object.keys(resources)
       return {
         renderSize: [...render],
         outputSize: [...output],
-        passes: order.map(({ name, kind, reads, writes }) => ({ name, kind, reads, writes })),
+        // Names resolved to the versions each pass touches (`hdr@1` is the copy a sampling read-modify-write pass renders).
+        passes: order.map(({ name, kind, reads, writes }) => ({
+          name,
+          kind,
+          reads: reads.map(n => access[name]![n]?.read ?? n),
+          writes: writes.map(n => access[name]![n]?.write ?? n),
+        })),
         culled,
         disabled: [...disabled],
         resources: Object.fromEntries(names.map((n) => {

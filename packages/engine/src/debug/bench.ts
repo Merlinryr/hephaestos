@@ -9,7 +9,8 @@ export function createLoad(layers: number): Pass {
   return {
     name,
     kind: 'render',
-    reads: ['hdr'],
+    // Writes only: it draws on top of hdr (load + blend), so it needs no sampled copy.
+    reads: [],
     writes: ['hdr'],
     async restore(gpu) {
       const keep: GPUBlendComponent = { srcFactor: 'zero', dstFactor: 'one' }

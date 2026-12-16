@@ -4,9 +4,11 @@ import { CANVAS } from './pass'
 export interface Plan {
   order: Pass[]
   culled: string[]
-  /** Per used resource: its declaration and the memory slot it lives in. Transients may share a slot. */
+  /** Per resource version (`hdr`, `hdr@1`…): its declaration and the memory slot it lives in. Transients may share a slot. */
   resources: Record<string, { decl: ResourceDecl, slot: number }>
   slots: ResourceDecl[]
+  /** Per pass and resource name: the version it reads and the one it writes. */
+  access: Record<string, Record<string, { read: string, write: string }>>
 }
 
 export const isTexture = (d: ResourceDecl): d is TextureDecl => 'format' in d
@@ -149,34 +151,57 @@ export function compile(list: readonly Pass[], disabled: ReadonlySet<string> = n
   const kept = enabled.filter(p => alive.has(p))
   const order = sort(kept, edges(kept, history))
 
-  const span = new Map<string, [number, number]>()
-  order.forEach((p, i) => [
-    ...p.reads,
-    ...p.writes,
-  ].forEach((r) => {
-    if (r !== CANVAS)
-      span.set(r, [span.get(r)?.[0] ?? i, i])
-  }))
+  // A pass that reads and writes a transient samples the current version and renders a new one in other memory (it must cover it
+  // fully); a pass that only writes draws on top of the current version.
+  const version = new Map<string, number>()
+  const key = (n: string): string => version.get(n)
+    ? `${n}@${version.get(n)}`
+    : n
+  const span = new Map<string, [number, number, string]>()
+  const touch = (n: string, i: number): string => {
+    const k = key(n)
+    span.set(k, [span.get(k)?.[0] ?? i, i, n])
+    return k
+  }
+  const access: Plan['access'] = {}
+  order.forEach((p, i) => {
+    const a: Plan['access'][string] = access[p.name] = {}
+    for (const n of p.reads.filter(n => n !== CANVAS)) {
+      a[n] = {
+        read: touch(n, i),
+        write: key(n),
+      }
+    }
+    for (const n of p.writes.filter(n => n !== CANVAS)) {
+      if (p.reads.includes(n) && lifetime(decls.get(n)!) === 'transient')
+        version.set(n, (version.get(n) ?? 0) + 1)
+      a[n] = {
+        read: a[n]?.read ?? key(n),
+        write: touch(n, i),
+      }
+    }
+  })
   const resources: Plan['resources'] = {}
   const slots: ResourceDecl[] = []
-  const free: { key: string, last: number, slot: number }[] = []
-  for (const [name, [first, last]] of [...span].sort((a, b) => a[1][0] - b[1][0])) {
+  const free: { desc: string, last: number, slot: number }[] = []
+  for (const [k, [first, last, name]] of [...span].sort((a, b) => a[1][0] - b[1][0])) {
     const decl = decls.get(name)!
-    const key = JSON.stringify(decl)
+    const desc = JSON.stringify(decl)
     const reuse = lifetime(decl) === 'transient'
-      ? free.find(f => f.key === key && f.last < first)
+      ? free.find(f => f.desc === desc && f.last < first)
       : undefined
     const slot = reuse?.slot ?? slots.push(decl) - 1
     if (reuse)
       reuse.last = last
     else if (lifetime(decl) === 'transient')
-      free.push({ key, last, slot })
-    resources[name] = { decl, slot }
+      free.push({ desc, last, slot })
+    resources[k] = { decl, slot }
   }
   return {
     order,
     culled: enabled.filter(p => !alive.has(p)).map(p => p.name),
     resources,
     slots,
+    access,
   }
 }

@@ -169,6 +169,25 @@ describe('graph compile', () => {
     expect(h!.slot).not.toBe(a!.slot)
   })
 
+  it('gives a sampling read-modify-write pass a new version in other memory, and draw-on-top writers the same one', () => {
+    const plan = compile([
+      pass('draw', [], ['hdr'], {
+        hdr: tex(),
+      }),
+      pass('fog', [], ['hdr']),
+      pass('dof', ['hdr'], ['hdr']),
+      pass('bloom', ['hdr'], ['hdr']),
+      pass('display', ['hdr'], ['canvas']),
+    ])
+    const { access, resources } = plan
+    expect(access.fog!.hdr!.write).toBe('hdr')
+    expect(access.dof!.hdr).toEqual({ read: 'hdr', write: 'hdr@1' })
+    expect(access.bloom!.hdr).toEqual({ read: 'hdr@1', write: 'hdr@2' })
+    expect(access.display!.hdr!.read).toBe('hdr@2')
+    expect(resources['hdr@1']!.slot).not.toBe(resources.hdr!.slot)
+    expect(resources['hdr@2']!.slot).toBe(resources.hdr!.slot) // ping-pong
+  })
+
   it('swaps history by frame parity: read gets last frame\'s write', () => {
     const plan = compile(FRAME)
     const pool = allocate(plan, [100, 50], [200, 100], {
@@ -179,6 +198,7 @@ describe('graph compile', () => {
     expect(pool.write('taa.history', 1)).toBe(pool.read('taa.history', 2))
     expect(pool.read('taa.history', 0)).not.toBe(pool.write('taa.history', 0))
     expect(pool.read('hdr', 0)).toBe(pool.write('hdr', 1))
+    expect(pool.buffer('instances')).toEqual({ label: 'graph/instances' })
     expect(pool.write('hdr', 0)).toMatchObject({
       size: [100, 50],
     })
