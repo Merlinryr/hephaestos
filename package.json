@@ -12,6 +12,7 @@
     "test:gpu": "node tools/golden.mjs",
     "bench": "node tools/bench.mjs",
     "caps": "node tools/caps.mjs",
+    "bench:cpu": "vitest bench --run --exclude '.claude/**'",
     "size": "node tools/size.mjs",
     "verify": "pnpm check && pnpm size && pnpm test:gpu"
   },

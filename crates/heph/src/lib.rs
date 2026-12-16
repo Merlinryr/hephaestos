@@ -4,7 +4,6 @@ pub mod layout;
 pub mod math;
 pub mod mem;
 pub mod procgen;
-pub mod scene;
 
 /// Wasm ABI version, bumped on any breaking export change.
 pub const VERSION: u32 = 1;

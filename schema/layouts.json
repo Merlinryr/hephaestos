@@ -13,5 +13,7 @@
     "jitter": "vec2f",
     "renderSize": "vec2f",
     "outputSize": "vec2f"
-  }
+  },
+  "BricksIn": { "seed": "u32", "count": "u32" },
+  "Brick": { "pos": "vec3f", "yaw": "f32", "size": "vec3f", "material": "u32" }
 }

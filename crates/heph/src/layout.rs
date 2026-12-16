@@ -66,3 +66,33 @@ const _: () = {
     assert!(core::mem::offset_of!(FrameUniforms, render_size) == 352);
     assert!(core::mem::offset_of!(FrameUniforms, output_size) == 360);
 };
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BricksIn {
+    pub seed: u32,
+    pub count: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<BricksIn>() == 8);
+    assert!(core::mem::offset_of!(BricksIn, seed) == 0);
+    assert!(core::mem::offset_of!(BricksIn, count) == 4);
+};
+
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Brick {
+    pub pos: [f32; 3],
+    pub yaw: f32,
+    pub size: [f32; 3],
+    pub material: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<Brick>() == 32);
+    assert!(core::mem::offset_of!(Brick, pos) == 0);
+    assert!(core::mem::offset_of!(Brick, yaw) == 12);
+    assert!(core::mem::offset_of!(Brick, size) == 16);
+    assert!(core::mem::offset_of!(Brick, material) == 28);
+};

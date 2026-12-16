@@ -43,7 +43,7 @@ const rows = [
   [
     'wasm',
     kb(readFileSync(new URL('../packages/engine/src/wasm/heph.wasm', import.meta.url))),
-    200,
+    60,
   ],
 ]
 let failed = false
