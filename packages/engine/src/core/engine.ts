@@ -2,7 +2,7 @@ import type { Gpu, GpuOptions } from '../gpu/device'
 import type { Tier } from '../gpu/tier'
 import type { Graph, Pass, Size } from '../graph'
 import type { Clock } from './clock'
-import type { Input } from './input'
+import type { Input, InputSource } from './input'
 import { fitPixels, watchCanvas } from '../gpu/canvas'
 import { label } from '../gpu/conventions'
 import { createGpu } from '../gpu/device'
@@ -36,12 +36,14 @@ export interface Engine {
   gpu: Gpu | undefined
   clock: Clock
   graph: Graph
-  input: Input
+  input: InputSource
   renderScale: number
   /** Records and submits one frame without advancing the clock. */
   render: () => void
   /** Exactly n fixed steps from a paused clock, then one frame. */
   step: (n: number) => void
+  /** Deterministic start state: clock at step 0 and paused, graph at frame 0 with zeroed resources. */
+  reset: () => void
   use: (passes: Pass[]) => Promise<void>
   pause: () => void
   resume: () => void
@@ -52,7 +54,10 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
   let raf = 0
   let draw = (_t0: number): void => {}
   const input = createInput(canvas)
-  const clock = createClock(dt => update?.(dt, input.state))
+  const clock = createClock((dt) => {
+    update?.(dt, input.state)
+    input.consume()
+  })
   const drs = createDrs(TIER_MIN_SCALE.low)
   const graph = createGraph(({ cpuMs, gpuMs }) => {
     if (renderScale === undefined && clock.status === 'running' && drs.sample(cpuMs + gpuMs))
@@ -74,12 +79,16 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
     gpu: undefined,
     clock,
     graph,
-    input: input.state,
+    input,
     renderScale: 1,
     render: () => draw(performance.now()),
     step(n) {
       clock.step(n)
       engine.render()
+    },
+    reset() {
+      clock.reset()
+      graph.reset()
     },
     use: list => graph.use(list),
     pause() {

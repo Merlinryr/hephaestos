@@ -86,6 +86,7 @@ export function createProfiler(gpu: Gpu, onFrame: (t: Timing) => void) {
         push(FRAME, 'gpu', gpuMs)
         onFrame({ cpuMs, gpuMs })
       }
+      // shortcut: includes queue latency (~4 ms on nvidia/lovelace), so DRS drops early on this path; replace if a better no-timestamp signal appears (M14).
       if (!stamps) {
         const t0 = performance.now()
         return track(device.queue.onSubmittedWorkDone().then(() => frame(performance.now() - t0), () => {}))

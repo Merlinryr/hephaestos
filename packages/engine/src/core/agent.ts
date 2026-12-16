@@ -71,11 +71,11 @@ export function installAgentApi(engine: Engine): void {
       toggle: (name: string) => engine.graph.toggle(name),
     },
     profile: () => engine.graph.profile(),
-    input: () => engine.input,
+    input: () => engine.input.state,
     clock: {
       pause: () => engine.clock.pause(),
       resume: () => engine.clock.resume(),
-      reset: () => engine.clock.reset(),
+      reset: () => engine.reset(),
     },
     step: (n = 1) => engine.step(n),
     gpu: {

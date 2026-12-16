@@ -26,8 +26,8 @@ struct Varyings {
   return Varyings(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));
 }
 
-@group(1) @binding(0) var source: texture_2d<f32>;
-@group(1) @binding(1) var linearClamp: sampler;
+@group(1) @binding(1) var source: texture_2d<f32>;
+@group(1) @binding(0) var linearClamp: sampler;
 
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   return textureSample(source, linearClamp, in.uv);

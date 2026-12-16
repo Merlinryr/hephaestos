@@ -1,5 +1,5 @@
 import type { Pass } from '@heph/engine'
-import { createBasicDraw, createBasicPost, createEngine, createLoad, createNoop, createSmokeBlit, createSmokeFill, isTier } from '@heph/engine'
+import { createBasicDraw, createBasicPost, createBasicTrail, createEngine, createLoad, createNoop, createSmokeBlit, createSmokeFill, createTrailPost, isTier } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 const params = new URLSearchParams(location.search)
@@ -10,6 +10,8 @@ const PASSES = {
   'smoke.blit': createSmokeBlit,
   'basic.draw': createBasicDraw,
   'basic.post': createBasicPost,
+  'basic.trail': createBasicTrail,
+  'trail.post': createTrailPost,
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
 } satisfies Record<string, () => Pass | Pass[]>

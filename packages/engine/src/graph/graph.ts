@@ -30,24 +30,7 @@ export function frameLayout({ device }: Gpu): GPUBindGroupLayout {
 }
 
 function identity(): FrameUniforms['view'] {
-  return [
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-  ]
+  return Array.from({ length: 16 }, (_, i) => +(i % 5 === 0)) as FrameUniforms['view']
 }
 
 export function createGraph(onFrame: (t: Timing) => void) {
@@ -57,6 +40,8 @@ export function createGraph(onFrame: (t: Timing) => void) {
   let dev: { gpu: Gpu, profiler: Profiler, buffer: GPUBuffer, group: GPUBindGroup } | undefined
   let pool: ReturnType<typeof allocate<GPUTexture, GPUBuffer>> | undefined
   let ctx: PassContext | undefined
+  // Passes touching a history resource re-run setup every frame: their bindings swap with the parity.
+  let perFrame: Pass[] = []
   let canvas: GPUTexture | undefined
   let render: Size = [1, 1]
   let output: Size = [1, 1]
@@ -106,6 +91,11 @@ export function createGraph(onFrame: (t: Timing) => void) {
       buffer: n => p.buffer(n),
     }
     plan.order.forEach(pass => pass.setup?.(ctx!))
+    const history = new Set(Object.keys(plan.resources).filter(n => lifetime(plan!.resources[n]!.decl) === 'history'))
+    perFrame = plan.order.filter(pass => pass.setup && [
+      ...pass.reads,
+      ...pass.writes,
+    ].some(n => history.has(n)))
   }
 
   function recompile(): void {
@@ -116,6 +106,13 @@ export function createGraph(onFrame: (t: Timing) => void) {
     dev.profiler.reset(plan.order.map(p => p.name))
     allocateAll()
     log(`graph: ${plan.order.length} passes, ${plan.culled.length} culled, ${(performance.now() - t0).toFixed(2)} ms`)
+  }
+
+  // Frames are skipped while passes rebuild device objects: new layouts must not meet old bind groups.
+  async function rebuild(gpu: Gpu): Promise<void> {
+    plan = undefined
+    await Promise.all(passes.map(p => p.restore?.(gpu)))
+    recompile()
   }
 
   const required = <T>(v: T | undefined): T => {
@@ -135,11 +132,16 @@ export function createGraph(onFrame: (t: Timing) => void) {
       passes = [...list]
       disabled.clear()
       if (dev)
-        await Promise.all(passes.map(p => p.restore?.(dev!.gpu)))
-      recompile()
+        await rebuild(dev.gpu)
     },
     /** Boot, device loss and tier change: device objects of the graph and of every pass. */
     async restore(gpu: Gpu): Promise<void> {
+      pool?.slots.flat().forEach(o => o.destroy())
+      pool = undefined
+      if (dev?.gpu.device === gpu.device) {
+        dev.gpu = gpu
+        return rebuild(gpu)
+      }
       const frameBuffer = buffer(gpu, label('graph', 'frame'), FrameUniformsLayout.size, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST)
       const group = gpu.device.createBindGroup({
         label: label('graph', 'frame'),
@@ -151,16 +153,18 @@ export function createGraph(onFrame: (t: Timing) => void) {
           },
         ],
       })
-      dev?.buffer.destroy()
-      pool = undefined
       dev = {
         gpu,
         profiler: createProfiler(gpu, onFrame),
         buffer: frameBuffer,
         group,
       }
-      await Promise.all(passes.map(p => p.restore?.(gpu)))
-      recompile()
+      return rebuild(gpu)
+    },
+    /** Deterministic start: frame 0 and freshly zeroed resources, history included. */
+    reset(): void {
+      frame = 0
+      allocateAll()
     },
     /** Enables or disables a pass. Returns whether it is now enabled. */
     toggle(name: string): boolean {
@@ -182,16 +186,19 @@ export function createGraph(onFrame: (t: Timing) => void) {
       allocateAll()
     },
     record(encoder: GPUCommandEncoder, target: GPUTexture): void {
-      const { gpu, profiler } = required(dev)
-      const order = required(plan).order
+      if (!dev || !plan)
+        return
+      const { gpu, profiler } = dev
+      const order = plan.order
       canvas = target
+      perFrame.forEach(pass => pass.setup!(ctx!))
       Object.assign(uniforms, {
         frame,
         renderSize: [...render],
         outputSize: [...output],
       })
       writeFrameUniforms(data, uniforms)
-      gpu.device.queue.writeBuffer(dev!.buffer, 0, data)
+      gpu.device.queue.writeBuffer(dev.buffer, 0, data)
       profiler.begin()
       order.forEach((pass, i) => {
         profiler.mark(encoder, i)

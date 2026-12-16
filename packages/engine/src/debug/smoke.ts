@@ -77,6 +77,6 @@ export function createSmokeBlit(): Pass {
     shader: SHADER,
     vertex: 'vs',
     fragment: 'fs',
-    source: 'smoke.gradient',
+    sources: ['smoke.gradient'],
   })
 }

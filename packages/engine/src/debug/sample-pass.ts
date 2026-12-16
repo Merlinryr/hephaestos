@@ -7,8 +7,8 @@ interface SamplePassDesc {
   shader: string
   vertex: string
   fragment: string
-  /** Bound at group 1: texture at 0, linear sampler at 1. */
-  source: string
+  /** Bound at group 1: linear sampler at 0, then each texture from 1. */
+  sources: string[]
   target?: string
   /** Target format; defaults to the canvas format. */
   format?: GPUTextureFormat
@@ -17,23 +17,23 @@ interface SamplePassDesc {
   clear?: GPUColor
 }
 
-/** A render pass that samples one texture and draws 3 vertices into one target: blits, fullscreen post, test geometry. */
-export function createSamplePass({ name, shader, vertex, fragment, source, target = CANVAS, format, resources, clear }: SamplePassDesc): Pass {
+/** A render pass that samples textures and draws 3 vertices into one target: blits, fullscreen post, test geometry. */
+export function createSamplePass({ name, shader, vertex, fragment, sources, target = CANVAS, format, resources, clear }: SamplePassDesc): Pass {
   let pipeline: GPURenderPipeline | undefined
   let layout: GPUBindGroupLayout | undefined
   let group: GPUBindGroup | undefined
   return {
     name,
     kind: 'render',
-    reads: [source],
+    reads: sources,
     writes: [target],
     ...(resources && { resources }),
     async restore(gpu) {
       layout = gpu.device.createBindGroupLayout({
         label: label(name, 'sample'),
         entries: [
-          { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-          { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+          { binding: 0, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+          ...sources.map((_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: {} })),
         ],
       })
       pipeline = await renderPipeline(gpu, {
@@ -62,12 +62,12 @@ export function createSamplePass({ name, shader, vertex, fragment, source, targe
         entries: [
           {
             binding: 0,
-            resource: ctx.read(source).createView(),
-          },
-          {
-            binding: 1,
             resource: sampler(ctx.gpu, { magFilter: 'linear', minFilter: 'linear' }),
           },
+          ...sources.map((n, i) => ({
+            binding: i + 1,
+            resource: ctx.read(n).createView(),
+          })),
         ],
       })
     },

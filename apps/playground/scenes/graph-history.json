@@ -1,0 +1,5 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["smoke.fill", "basic.draw", "basic.trail", "trail.post"],
+  "golden": {}
+}

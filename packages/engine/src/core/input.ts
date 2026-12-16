@@ -1,3 +1,4 @@
+/** `dx`, `dy` and `wheel` accumulate until a fixed step consumes them, so no motion is lost or applied twice. */
 export interface Input {
   pointer: { x: number, y: number, dx: number, dy: number, buttons: number }
   wheel: number
@@ -56,14 +57,21 @@ export function createInput(canvas: HTMLCanvasElement) {
   return {
     state,
     sample(): Input {
-      Object.assign(p, { dx, dy })
-      state.wheel = wheel
+      p.dx += dx
+      p.dy += dy
+      state.wheel += wheel
       state.locked = document.pointerLockElement === canvas
       dx = dy = wheel = 0
       return state
+    },
+    /** After each fixed step. */
+    consume(): void {
+      p.dx = p.dy = state.wheel = 0
     },
     /** Fly camera. Browsers require a user gesture. */
     lock: (): Promise<void> => canvas.requestPointerLock() ?? Promise.resolve(),
     unlock: (): void => document.exitPointerLock(),
   }
 }
+
+export type InputSource = ReturnType<typeof createInput>
