@@ -1,0 +1,42 @@
+# M06: GPU-driven geometry
+
+**State:** Planned
+**Goal:** Draw 1M brick-class instances with a fixed, small number of CPU calls through compute culling, two-pass HZB occlusion and indirect draws, as in Tiny Glade's "Nein-ite".
+
+## Relations
+- Depends on: [M03](M03_RUST_CORE.md), [M04](M04_FRAME_GRAPH.md)
+- Enables: [M07](M07_DEFERRED_SHADING.md), [M10](M10_FOLIAGE.md)
+- Sources: [Tiny Glade note](../research/2026-12-16_TINY_GLADE_RENDERER.md) §3, §12, §13. Architecture §6 rows 1–4
+- Skills: `gpu-gems` (`references/geometry-nature.md` occlusion culling, instancing)
+
+## Requirements
+Lanes: `geo` (R1–R9, R12, R13), `rust` (R10), `test` (R11). Runs in parallel with [M05](M05_DEBUG_TOOLKIT.md).
+
+- [ ] R1 [geo]: Mesh arena: one vertex buffer (position `f32x3`, octahedral normal `u32`, uv `f16x2` or `u32` packed) and one index buffer (`u32`) on `GrowBuffer`s. The index buffer also has `STORAGE` usage (M05 wireframe, M09 proxies). A mesh is `{ baseVertex, firstIndex, indexCount }` per LOD. A LOD switch is an index bump (§3).
+- [ ] R2 [geo]: Minimal `.glb` import: static meshes, positions/normals/uvs/indices, `KHR_mesh_quantization` accepted. Materials map to the M07 material ids by name. No animation, no other extensions.
+- [ ] R3 [geo]: Per-mesh bounds (sphere + AABB) and LOD thresholds by projected sphere size. Mesh table in a storage buffer, defined in `schema/layouts.json`.
+- [ ] R4 [geo]: Culling compute pass 1: draw last frame's visible set (stable instance ids) to depth. Build the HZB (`r32float` mip chain, min-reduction: with reverse-Z the farthest depth is the smallest) with a single-dispatch downsampler where limits allow, multi-dispatch otherwise.
+- [ ] R5 [geo]: Culling compute pass 2: frustum + HZB test of every instance. Newly visible instances are appended through an atomic counter and drawn. Visible flags are written for next frame (§3 steps 1–3).
+- [ ] R6 [geo]: Indirect draws: compute writes `instanceCount` for each (material, mesh, LOD) slot. The CPU issues one `drawIndexedIndirect` per slot (no draw count in WebGPU). With `indirect-first-instance`, use `firstInstance`; without, a per-draw base offset via a dynamic-offset uniform at group 3. Both paths tested.
+- [ ] R7 [geo]: Far LOD: an inverted camera-facing 6-triangle box. The fragment shader does an analytic ray vs. chamfered box and writes `frag_depth` (§3). Only in the far band, to limit the early-Z loss.
+- [ ] R8 [geo]: Render bundles for the indirect draw list. Rebuilt only when the slot list changes.
+- [ ] R9 [geo]: Debug hooks: view modes `lod` and `hzb-mip`, GPU debug-draw of culled bounds (M05 R5), counters (total, frustum-culled, occlusion-culled, drawn) in `__heph.stats()`.
+- [ ] R10 [rust]: Procedural brick-wall generator: walls along a polyline with openings, one instance per brick, jittered by seed. This produces the benchmark content (Tiny Glade note §1, §3).
+- [ ] R11 [test]: Bench scenes `bricks-1m.json` (village, ~1M bricks, 6 materials) and `bricks-occlusion.json` (a big wall hiding 200k bricks), plus `-golden` variants ≤ 20k instances for SwiftShader goldens.
+- [ ] R12 [geo]: G-buffer output. The geometry pass writes the M07 R1 layout from the start; the layout is frozen in `schema/layouts.json` by the lead before M06 starts. M05's `normals` and `depth` views read it until M07 lands.
+- [ ] R13 [geo]: Multi-view culling: cull and draw take N views (main camera + up to 4 shadow cascades), each with its own indirect slot range. HZB only for the main view; others frustum-only. M08 uses this without editing `render/geometry/`.
+
+## Verification (built right)
+- [ ] V1: `pnpm test:gpu` goldens: `bricks-occlusion-golden` with and without `--caps=min` match each other and the reference.
+- [ ] V2: In `bricks-occlusion`, `stats().drawn` < 5% of instances behind the wall. Turning the camera 180° and back shows no popping in the 2-frame capture diff.
+- [ ] V3: CPU draw calls per frame are constant as instances go 10k → 1M (`stats().cpuDrawCalls`).
+- [ ] V4: `pnpm bench bricks-1m` (Desktop-mid budget, dev profile, 1080p): culling + HZB ≤ 0.3 ms, G-buffer ≤ 1.4 ms, main-thread CPU ≤ 1 ms.
+- [ ] V5: Far-LOD golden: the bevel highlight of an analytic box at 200 m matches the full mesh within tolerance.
+- [ ] V6: A `.glb` from `tests/assets/` imports and renders, matching golden.
+
+## Validation (built the right thing)
+- [ ] VA1: Owner flies through `bricks-1m` on Desktop-mid and Apple and sees no popping or flicker at 120 fps.
+- [ ] VA2: Owner checks with the overlay that culling numbers make sense while moving.
+
+## Log
+- 2026-12-16: Record created.

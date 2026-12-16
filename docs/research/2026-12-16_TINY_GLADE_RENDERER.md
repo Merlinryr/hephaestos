@@ -243,4 +243,4 @@ The talk gives no full frame order. Three facts are sourced:
 - The recurring lesson: try the clever method (MSM, DDGI, screen probes, ReSTIR), then ship the simple one plus temporal filtering.
 - Since launch the renderer kept evolving (v1.16): SDSM shadows, froxel fog, Nanite-Foliage-style plants, TGSR 2.0 with a tiny neural net, a new Vulkan backend, and a macOS port.
 - Next step to close: watch the [talk](https://www.youtube.com/watch?v=jusWW2pPnA0) and fix the summary-derived details, find the DoF gist, collect per-pass timings.
-- No milestone link: none exist yet. If the project adopts any of these techniques, link this note from that milestone.
+- Adopted by Hephaestos: mapped to WebGPU in the [architecture note](2026-12-16_HEPHAESTOS_ARCHITECTURE.md) §6 and built in [M06](../milestones/M06_GPU_DRIVEN_GEOMETRY.md)–[M13](../milestones/M13_FOG_LOCAL_LIGHTS.md).
