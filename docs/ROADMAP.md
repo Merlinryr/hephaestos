@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Updated** | 2026-12-16 |
-| **Goal** | Hephaestos: a proprietary, lightweight WebGPU + TypeScript + Rust engine for web experiments, games and experiences, built for full control over complex effects and agentic work. 120 fps on reference devices, any WebGPU device, full debug tooling, agent-friendly, rendering modeled on [Tiny Glade](research/2026-12-16_TINY_GLADE_RENDERER.md). |
+| **Goal** | Hephaestos: a proprietary, lightweight WebGPU + TypeScript + Rust engine for web experiments and interactive experiences, built for full control over complex effects and agentic work. Lightweight: small bundle, few dependencies, low CPU overhead. 120 fps on desktop, 60 fps on mobile, any WebGPU device, full debug tooling, agent-friendly, rendering modeled on [Tiny Glade](research/2026-12-16_TINY_GLADE_RENDERER.md). |
 | **Architecture** | [research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md](research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md) |
 
 Status: `Planned` · `In progress` · `Done` · `Dropped`. Each milestone has a record in [milestones/](milestones/) named `M0X_MILESTONE_TITLE.md`.
@@ -16,7 +16,7 @@ Status: `Planned` · `In progress` · `Done` · `Dropped`. Each milestone has a 
   - **Laptop-iGPU:** Iris Xe / Radeon 780M, 1080p output.
   - **Apple:** M1, Safari 26, Retina output.
   - **Phone:** Snapdragon 8 Gen 2 Chrome and iPhone 15 Safari 26.
-  - "120 fps" means frame work (main-thread CPU + GPU) ≤ 8.33 ms, measured by the profiler. Browsers may cap presentation below 120 Hz (Safari often does); that does not fail the target. Required on Desktop-mid and Apple. On Laptop-iGPU and Phone, the target is the display refresh with dynamic resolution, never below 60.
+  - "120 fps" means frame work (main-thread CPU + GPU) ≤ 8.33 ms, measured by the profiler. Browsers may cap presentation below 120 Hz (Safari often does); that does not fail the target. Desktop (Desktop-mid, Apple, Laptop-iGPU): 120 fps, i.e. ≤ 8.33 ms. Mobile (Phone): 60 fps, i.e. ≤ 16.6 ms. Dynamic resolution and quality tiers hold both.
 
 ## Milestones
 
@@ -92,7 +92,7 @@ Requirement tags (`[gpu]`, `[rust]`…) in each milestone map to these lanes. A 
 |---|---|---|
 | `lead` | `schema/`, `tools/`, `bench/profiles.json`, root configs, `**/index.ts`, `core/agent.ts`, `docs/ROADMAP.md` | — |
 | `gpu` | `packages/engine/src/gpu/`, `packages/engine/shaders/shared/` | — |
-| `rust` | `crates/heph/` (except `src/bvh/`) | — |
+| `rust` | `crates/heph/` (except `src/bvh/`); jobs only, scene data stays in TS | — |
 | `core` | `packages/engine/src/core/`, `packages/engine/src/scene/`, `packages/engine/src/wasm/` (except `layout.gen.ts`), `packages/engine/src/utils/` | — |
 | `graph` | `packages/engine/src/graph/` | gpu-gems |
 | `debug` | `packages/engine/src/debug/`, `packages/engine/shaders/debug/`, `apps/playground/src/components/` | shader-craft |
@@ -119,6 +119,7 @@ Requirement tags (`[gpu]`, `[rust]`…) in each milestone map to these lanes. A 
 9. Never run `test:gpu --update`. Only the lead or verifier updates goldens, with the diff PNGs attached to the Log.
 10. Goldens run on SwiftShader: use the `-golden` scene variants (≤ 20k instances). Full-size scenes are for `bench` only.
 11. Bench V items run on the `dev` profile, with budgets scaled by its factor (`bench/profiles.json`). Numbers on the A3 reference devices are owner-checked (VA and M14).
+12. Missing WebGPU feature? Build it (architecture D12): find the paper or talk that solves it, write a `/research` note citing it, implement behind a capability check, and keep the native path for when the browser gains the feature.
 
 ### Default thresholds (apply when a V item names none)
 - Golden match: mean absolute difference ≤ 0.5% and ≤ 0.1% of pixels off by more than 8/255.

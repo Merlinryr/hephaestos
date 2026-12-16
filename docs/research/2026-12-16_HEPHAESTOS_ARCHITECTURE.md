@@ -7,7 +7,7 @@
 The foundation decisions for Hephaestos, a lightweight WebGPU + TypeScript + Rust engine for web experiments, games and experiences. It also maps each [Tiny Glade technique](2026-12-16_TINY_GLADE_RENDERER.md) to WebGPU.
 
 ## Problem
-Which core architecture lets agent swarms build a Tiny-Glade-class renderer at 120 fps in the browser, on any device, without rewrites?
+Which core architecture lets agent swarms build a Tiny-Glade-class renderer at 120 fps on desktop and 60 fps on mobile in the browser, without rewrites?
 
 ## Research
 
@@ -20,9 +20,9 @@ Which core architecture lets agent swarms build a Tiny-Glade-class renderer at 1
 - No size figure for wgpu-in-wasm was found. For comparison, luma.gl's WebGPU backend is ~57 KB gzip on top of its core. [luma.gl](https://luma.gl/next/docs/developer-guide/bundling)
 
 ### 2. Decisions
-- **D1: TypeScript owns the GPU. Rust owns heavy CPU data.** Every WebGPU call is made from TS. Rust compiles to wasm with raw `extern "C"` exports (no wasm-bindgen, no wgpu) and handles procedural generation, BVH builds, mesh processing and scene transforms. Why: thousands of GPU calls per frame skip the wasm→JS glue, and the wasm stays small.
+- **D1: TypeScript owns the GPU and the scene. Rust is a job library.** Every WebGPU call and all scene data live in TS. Rust compiles to wasm with raw `extern "C"` exports (no wasm-bindgen, no wgpu) and runs heavy CPU jobs in workers: BVH builds, cluster LOD, mesh processing, procedural generation. Why: GPU calls skip the wasm→JS glue, gameplay code stays in one language, and Rust is used only where it is measurably faster.
 - **D2: WebGPU only.** No WebGL2 fallback, because the Tiny Glade techniques are compute-first (§3–§9 of the note). Unsupported browsers get one clear message.
-- **D3: Scene data lives in wasm linear memory as SoA tables.** TS reads it through typed-array views that `mem()` re-acquires when `memory.buffer` changes after growth. Uploads use `queue.writeBuffer(buf, off, memory.buffer, ptr, len)`, with no intermediate copy.
+- **D3: Scene data lives in TS typed arrays as SoA tables.** Layouts come from `layout.gen.ts`; uploads use `queue.writeBuffer` straight from the arrays over dirty ranges. Rust jobs take an `ArrayBuffer` and return one, by transfer. No views into wasm memory on the main thread.
 - **D4: One schema, three languages.** `schema/layouts.json` is the single source for every struct shared by Rust, TS and WGSL. `tools/gen-layouts.mjs` generates `crates/heph/src/layout.rs`, `packages/engine/src/wasm/layout.gen.ts` and `packages/engine/shaders/shared/layout.wgsl`. Nobody edits generated files.
 - **D5: No ECS in core.** SoA tables plus generational `u32` handles, like Tiny Glade keeping only a minimal `bevy_ecs`. A game-level ECS is added only when a game needs one.
 - **D6: An explicit frame graph, compiled on config change, not every frame.** Each pass declares the named resources it reads and writes. Transient textures are pooled. There is one command encoder per frame. Static passes use render bundles.
@@ -31,6 +31,7 @@ Which core architecture lets agent swarms build a Tiny-Glade-class renderer at 1
 - **D9: Display transform is AgX, analytic, with no LUT asset.** Tony McMapface (note §10) is a later option behind the same interface.
 - **D10: Tooling.** pnpm workspace, Vite (driven by `tools/serve.mjs` so `.claude/launch.json` stays valid), Vitest, Playwright plus headless Chromium for GPU tests, `@antfu/eslint-config`, Rust stable `wasm32-unknown-unknown` + `wasm-opt`.
 - **D11: Experiments are first-class.** A technique starts as a lab experiment in its own folder behind a frame-order slot (§3b), with A/B views, reference metrics and a perf report ([M15](../milestones/M15_EXPERIMENT_LAB.md)). It moves into `render/` only after it wins. This is the main reason for a custom engine over Three.js: full control of passes, memory and WGSL.
+- **D12: Build what WebGPU lacks, from the literature.** A missing feature (multi-draw count, 64-bit atomics, mesh shaders, filterable float32, subgroup matrices…) is not a reason to drop a technique. Emulate it in compute from published work (papers, GDC/SIGGRAPH/GPC talks), cite the source in a research note, measure it in the lab, and prefer the native feature when `Caps` reports it. §6 lists the first such replacements.
 
 ### 3. Conventions (frozen in M01)
 - Right-handed, Y-up, meters. Column-major matrices.
@@ -80,7 +81,7 @@ tests/gpu/, tests/golden/    headless GPU specs and reference PNGs
 ```
 
 ### 5. Frame budget: 120 fps = 8.33 ms
-- The GPU budget is ≤ 7.0 ms. Main-thread CPU is ≤ 4.0 ms (JS + submit). Both are measured on the reference devices in [ROADMAP](../ROADMAP.md) A3.
+- Desktop: GPU ≤ 7.0 ms, main-thread CPU ≤ 4.0 ms (JS + submit). Mobile: 60 fps, GPU ≤ 14 ms, CPU ≤ 6 ms. Both are measured on the reference devices in [ROADMAP](../ROADMAP.md) A3.
 - Dynamic resolution holds the budget. Render scale drops to 0.5 before features switch off.
 - Starting per-pass GPU budget on the Desktop-mid tier at 1080p output, to be tuned in M14:
 
@@ -98,7 +99,7 @@ tests/gpu/, tests/golden/    headless GPU specs and reference PNGs
 | Debug overlay (dev only) | 0.2 |
 | **Total** | **7.0** |
 
-- Tiny Glade itself runs 60 fps on a GTX 1060 and 30 fps on the Deck (note §11). So 120 fps assumes tiers: GI, DoF and water drop to cheaper modes on Low.
+- Tiny Glade itself runs 60 fps on a GTX 1060 and 30 fps on the Deck (note §11). So 120 fps on desktop assumes tiers and dynamic resolution; mobile runs the `low` tier at 60 fps.
 
 ### 6. Tiny Glade → WebGPU mapping
 | Technique (note §) | WebGPU status | Hephaestos approach |
