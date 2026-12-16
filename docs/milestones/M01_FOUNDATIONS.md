@@ -28,7 +28,7 @@ Single agent (`lead`), sequential. No parallel lanes in this milestone.
 
 ## Verification (built right)
 - [x] V1: `pnpm install && pnpm check` → exit 0 on a fresh clone.
-- [ ] V2: `node tools/gen-layouts.mjs && git diff --exit-code` → no diff (generated files committed and current).
+- [x] V2: `node tools/gen-layouts.mjs && git diff --exit-code` → no diff (generated files committed and current).
 - [x] V3: A Vitest test reads `Transform` written by Rust through the `layout.gen.ts` accessors and matches the values exactly.
 - [x] V4: `pnpm test:gpu` → clear-color golden passes; with a deliberately wrong color, it fails and writes a diff PNG.
 - [x] V5: `pnpm size` → prints engine and wasm gzip sizes, all under budget. Empty wasm ≤ 10 KB gz.
@@ -42,7 +42,7 @@ Single agent (`lead`), sequential. No parallel lanes in this milestone.
 
 ## Log
 - 2026-12-16: Record created.
-- 2026-12-16 [lead]: R1–R14 built. R12: Windows only, Linux dropped by the owner. `pnpm verify` exit 0: Vitest 1/1, cargo test 1/1, size core 2.5 KB / debug 0.43 KB / wasm 6.06 KB gz, golden `clear` mad 0.000% (full and `--caps=min`). Wrong clear color → exit 1, mad 40%, `out/clear.diff.png` written. V1 on a fresh copy of the tree: install + check exit 0 in 35 s. V6/V8 via launch `web`: `crossOriginIsolated` true, `{"status":"running","version":1}`, capture = PNG data URL, no console errors. V7: `--disable-gpu` and a missing `navigator.gpu` both show the message with no console errors. V2 pending the first commit of the generated files.
+- 2026-12-16 [lead]: R1–R14 built. R12: Windows only, Linux dropped by the owner. `pnpm verify` exit 0: Vitest 1/1, cargo test 1/1, size core 2.5 KB / debug 0.43 KB / wasm 6.06 KB gz, golden `clear` mad 0.000% (full and `--caps=min`). Wrong clear color → exit 1, mad 40%, `out/clear.diff.png` written. V1 on a fresh copy of the tree: install + check exit 0 in 35 s. V6/V8 via launch `web`: `crossOriginIsolated` true, `{"status":"running","version":1}`, capture = PNG data URL, no console errors. V7: `--disable-gpu` and a missing `navigator.gpu` both show the message with no console errors. V2 after commit 0d93d73: `node tools/gen-layouts.mjs && git diff --exit-code` exit 0.
 - 2026-12-16 [lead] notes for later lanes:
   - Prerequisites: Node ≥ 24.2 (`import.meta.main`), Rust stable + `wasm32-unknown-unknown`, `wasm-opt` (binaryen) on PATH, `pnpm exec playwright install chromium`. `pnpm install` builds the wasm (`prepare`).
   - Dev dependencies (engine has none at runtime): typescript 6.0.3 Apache-2.0, vite 8.4.4 MIT, vitest 5.1.2 MIT, eslint 10.17.0 MIT, @antfu/eslint-config 10.0.0 MIT, @webgpu/types 0.1.74 BSD-3-Clause, @types/node 26.6.12 MIT, playwright 1.64.0 Apache-2.0.
