@@ -191,3 +191,51 @@ export function writeFrameUniforms(dv: DataView, v: FrameUniforms, at = 0): void
   dv.setFloat32(at + 360, v.outputSize[0], true)
   dv.setFloat32(at + 364, v.outputSize[1], true)
 }
+
+export interface BricksIn {
+  seed: number
+  count: number
+}
+
+export const BricksInLayout = { size: 8, align: 4, offsets: { seed: 0, count: 4 } } as const
+
+export function readBricksIn(dv: DataView, at = 0): BricksIn {
+  return {
+    seed: dv.getUint32(at + 0, true),
+    count: dv.getUint32(at + 4, true),
+  }
+}
+
+export function writeBricksIn(dv: DataView, v: BricksIn, at = 0): void {
+  dv.setUint32(at + 0, v.seed, true)
+  dv.setUint32(at + 4, v.count, true)
+}
+
+export interface Brick {
+  pos: [number, number, number]
+  yaw: number
+  size: [number, number, number]
+  material: number
+}
+
+export const BrickLayout = { size: 32, align: 16, offsets: { pos: 0, yaw: 12, size: 16, material: 28 } } as const
+
+export function readBrick(dv: DataView, at = 0): Brick {
+  return {
+    pos: [dv.getFloat32(at + 0, true), dv.getFloat32(at + 4, true), dv.getFloat32(at + 8, true)],
+    yaw: dv.getFloat32(at + 12, true),
+    size: [dv.getFloat32(at + 16, true), dv.getFloat32(at + 20, true), dv.getFloat32(at + 24, true)],
+    material: dv.getUint32(at + 28, true),
+  }
+}
+
+export function writeBrick(dv: DataView, v: Brick, at = 0): void {
+  dv.setFloat32(at + 0, v.pos[0], true)
+  dv.setFloat32(at + 4, v.pos[1], true)
+  dv.setFloat32(at + 8, v.pos[2], true)
+  dv.setFloat32(at + 12, v.yaw, true)
+  dv.setFloat32(at + 16, v.size[0], true)
+  dv.setFloat32(at + 20, v.size[1], true)
+  dv.setFloat32(at + 24, v.size[2], true)
+  dv.setUint32(at + 28, v.material, true)
+}

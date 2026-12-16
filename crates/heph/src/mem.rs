@@ -22,6 +22,31 @@ pub unsafe extern "C" fn heph_free(ptr: *mut u8, size: usize, align: usize) {
     }
 }
 
+/// Job output header: the payload byte length as `u32`, padded to 16 so the payload keeps schema alignment.
+pub const JOB_HEADER: usize = 16;
+
+/// Reads a schema struct from job input. `None` when the input is too short.
+///
+/// # Safety
+/// `ptr` must be readable for `len` bytes.
+pub unsafe fn job_input<T: Copy>(ptr: *const u8, len: usize) -> Option<T> {
+    (!ptr.is_null() && len >= size_of::<T>()).then(|| unsafe { ptr.cast::<T>().read_unaligned() })
+}
+
+/// Copies `items` behind a `JOB_HEADER` and returns the header pointer (null on allocation failure).
+/// The caller frees it with `heph_free(ptr, JOB_HEADER + len, 16)`.
+pub fn job_output<T: Copy>(items: &[T]) -> *mut u8 {
+    let len = size_of_val(items);
+    let p = heph_alloc(JOB_HEADER + len, 16);
+    if !p.is_null() {
+        unsafe {
+            p.cast::<u32>().write(len as u32);
+            core::ptr::copy_nonoverlapping(items.as_ptr().cast::<u8>(), p.add(JOB_HEADER), len);
+        }
+    }
+    p
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

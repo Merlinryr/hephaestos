@@ -30,3 +30,17 @@ struct FrameUniforms {
   renderSize: vec2f,
   outputSize: vec2f,
 }
+
+// size 8, align 4
+struct BricksIn {
+  seed: u32,
+  count: u32,
+}
+
+// size 32, align 16
+struct Brick {
+  pos: vec3f,
+  yaw: f32,
+  size: vec3f,
+  material: u32,
+}
