@@ -72,7 +72,6 @@ for (const s of scenes) {
   await page?.close()
   page = await b.open({ scene: s.name, caps })
   const { status } = await page.evaluate(() => __heph.state())
-  const ref = new URL(`${s.name}.png`, goldenDir)
   if (status !== 'running') {
     console.error(`✗ ${s.name}: engine ${status}\n  ${(await page.evaluate(() => __heph.log())).join('\n  ')}`)
     failed = true
@@ -89,37 +88,63 @@ for (const s of scenes) {
       failed = true
     }
   }
-  const replay = () => page.evaluate(() => {
-    __heph.clock.reset()
-    __heph.step(10)
-    return __heph.capture()
-  })
-  const shot = await replay()
-  if (shot !== await replay()) {
-    console.error(`✗ ${s.name}: two replays of step(10) differ`)
-    failed = true
+  // A scene's `golden.cases` add captures of the same page with another view mode, camera and/or selection (debug toolkit scenes).
+  const cases = [
+    [s.name, {}],
+    ...Object.entries(s.golden.cases ?? {}).map(([k, c]) => [`${s.name}.${k}`, c]),
+  ]
+  const camera = s.golden.cases && await page.evaluate(() => __heph.camera.get())
+  for (const [id, c] of cases) {
+    if (s.golden.cases) {
+      // select: an entity index; its gizmo shows (translate, world).
+      await page.evaluate(async ({ view, cam, select }) => {
+        await __heph.view(view)
+        __heph.camera.set(cam)
+        __heph.select(select === undefined
+          ? undefined
+          : __heph.scene.query()[select])
+      }, {
+        view: c.view ?? 'lit',
+        cam: {
+          ...camera,
+          ...c.camera,
+        },
+        select: c.select,
+      })
+    }
+    const replay = () => page.evaluate(() => {
+      __heph.clock.reset()
+      __heph.step(10)
+      return __heph.capture()
+    })
+    const shot = await replay()
+    if (shot !== await replay()) {
+      console.error(`✗ ${id}: two replays of step(10) differ`)
+      failed = true
+    }
+    const ref = new URL(`${id}.png`, goldenDir)
+    writeFileSync(new URL(`${id}.png`, outDir), png(shot))
+    if (update) {
+      writeFileSync(ref, png(shot))
+      console.log(`↻ ${id}: reference updated`)
+      continue
+    }
+    if (!existsSync(ref)) {
+      console.error(`✗ ${id}: no reference, the lead runs --update`)
+      failed = true
+      continue
+    }
+    const tol = {
+      ...defaults,
+      ...s.golden,
+    }
+    const r = await page.evaluate(diff, [shot, `data:image/png;base64,${readFileSync(ref).toString('base64')}`])
+    if (r.diff)
+      writeFileSync(new URL(`${id}.diff.png`, outDir), png(r.diff))
+    const ok = r.mad <= tol.mad && r.off <= tol.off
+    failed ||= !ok
+    console.log(`${ok ? '✓' : '✗'} ${id} [caps=${caps}${lose ? ', lost' : ''}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)
   }
-  writeFileSync(new URL(`${s.name}.png`, outDir), png(shot))
-  if (update) {
-    writeFileSync(ref, png(shot))
-    console.log(`↻ ${s.name}: reference updated`)
-    continue
-  }
-  if (!existsSync(ref)) {
-    console.error(`✗ ${s.name}: no reference, the lead runs --update`)
-    failed = true
-    continue
-  }
-  const tol = {
-    ...defaults,
-    ...s.golden,
-  }
-  const r = await page.evaluate(diff, [shot, `data:image/png;base64,${readFileSync(ref).toString('base64')}`])
-  if (r.diff)
-    writeFileSync(new URL(`${s.name}.diff.png`, outDir), png(r.diff))
-  const ok = r.mad <= tol.mad && r.off <= tol.off
-  failed ||= !ok
-  console.log(`${ok ? '✓' : '✗'} ${s.name} [caps=${caps}${lose ? ', lost' : ''}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)
 }
 if (b.errors.length) {
   console.error(`✗ console errors:\n  ${b.errors.join('\n  ')}`)

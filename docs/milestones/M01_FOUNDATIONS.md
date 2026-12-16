@@ -53,3 +53,4 @@ Single agent (`lead`), sequential. No parallel lanes in this milestone.
   - `InstanceGpu.model` is WGSL `mat3x4f` (48 bytes): the three rows of the affine stored as columns; in WGSL `(vec4(p, 1.0) * model)` gives the world position.
   - `pnpm bench` gpu time is submit→`onSubmittedWorkDone`, a placeholder until M04 timestamp queries. `dev` factor in `bench/profiles.json` is null (not gated) until the owner measures it. Clear scene on this machine: cpu 0.145 ms, gpu 4.255 ms median.
   - `pnpm size` bundles without Vite lib mode, which would inline the wasm as base64.
+- 2026-12-16: M05 extended `core/agent.ts` once, with the owner's approval: `registerAgentApi` takes a bare function, and `registerAgentState` and `registerCapture` let lanes extend `state()` and `capture(name)`. Lanes use these instead of editing `agent.ts`.

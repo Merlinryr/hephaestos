@@ -1,0 +1,24 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["debug.solids", "basic.post"],
+  "camera": { "mode": "orbit", "target": [0, 0.5, 0], "yaw": 0.7, "pitch": -0.42, "distance": 11 },
+  "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
+  "seed": 1,
+  "entities": [
+    { "mesh": "plane", "material": "#8a8f96", "transform": { "scale": 8 } },
+    { "mesh": "box", "material": "#c8743c", "transform": { "pos": [-2, 0.5, 0] } },
+    { "mesh": "box", "material": "#3c7cc8", "transform": { "pos": [2.2, 0.75, -1.5], "scale": 1.5, "rot": [0, 0.3826834, 0, 0.9238795] } },
+    { "mesh": "sphere", "material": "#e0d8c8", "transform": { "pos": [0.3, 0.6, 1.8], "scale": 1.2 } },
+    { "mesh": "sphere", "material": "#5fa860", "transform": { "pos": [0, 0.75, 0], "scale": 0.5 }, "parent": 1 },
+    { "mesh": "box", "material": "#d0c040", "transform": { "pos": [0, 0.5, -3] } }
+  ],
+  "golden": {
+    "cases": {
+      "normals": { "view": "normals" },
+      "depth": { "view": "depth" },
+      "wireframe": { "view": "wireframe" },
+      "gizmo": { "select": 5, "camera": { "target": [0, 0.5, -3], "yaw": -0.6, "distance": 6 } },
+      "grid-grazing": { "camera": { "target": [40, 0, 40], "yaw": 0.8, "pitch": -0.07, "distance": 6 } }
+    }
+  }
+}

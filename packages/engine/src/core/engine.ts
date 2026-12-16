@@ -1,6 +1,8 @@
 import type { Gpu, GpuOptions } from '../gpu/device'
 import type { Tier } from '../gpu/tier'
 import type { Graph, Pass, Size } from '../graph'
+import type { SceneGpu } from '../scene/gpu'
+import type { Camera } from './camera'
 import type { Clock } from './clock'
 import type { Input, InputSource } from './input'
 import { fitPixels, watchCanvas } from '../gpu/canvas'
@@ -9,6 +11,7 @@ import { createGpu } from '../gpu/device'
 import { TIER_MAX_PIXELS, TIER_MIN_SCALE } from '../gpu/tier'
 import { createGraph } from '../graph'
 import { instantiateWasm } from '../wasm/loader'
+import { cameraUniforms, defaultCamera } from './camera'
 import { createClock } from './clock'
 import { createDrs } from './drs'
 import { createInput } from './input'
@@ -26,6 +29,9 @@ export interface EngineOptions extends GpuOptions {
   update?: (dt: number, input: Input) => void
   /** Fixed render scale. Omitted: dynamic resolution while the clock runs, 1 while it is paused (deterministic captures). */
   renderScale?: number
+  camera?: Camera
+  /** Synced to the GPU once per frame, before the graph records. */
+  scene?: SceneGpu
 }
 
 export interface Engine {
@@ -38,6 +44,9 @@ export interface Engine {
   graph: Graph
   input: InputSource
   renderScale: number
+  /** The active camera: plain data, written into the frame uniforms every frame. */
+  camera: Camera
+  scene: SceneGpu | undefined
   /** Records and submits one frame without advancing the clock. */
   render: () => void
   /** Exactly n fixed steps from a paused clock, then one frame. */
@@ -50,7 +59,7 @@ export interface Engine {
   setTier: (tier: Tier) => Promise<void>
 }
 
-export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0, 1], passes = [], onStop, update, renderScale, ...opts }: EngineOptions = {}): Promise<Engine> {
+export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0, 1], passes = [], onStop, update, renderScale, camera = defaultCamera(), scene, ...opts }: EngineOptions = {}): Promise<Engine> {
   let raf = 0
   let draw = (_t0: number): void => {}
   const input = createInput(canvas)
@@ -81,6 +90,8 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
     graph,
     input,
     renderScale: 1,
+    camera,
+    scene,
     render: () => draw(performance.now()),
     step(n) {
       clock.step(n)
@@ -134,6 +145,7 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
     ]
     graph.resize(render, output)
     Object.assign(graph.uniforms, { time: clock.time, alpha: clock.alpha })
+    cameraUniforms(engine.camera, output[0] / output[1], graph.uniforms)
     if (import.meta.env.DEV)
       device.pushErrorScope('validation')
     const encoder = device.createCommandEncoder({
@@ -151,6 +163,7 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
         },
       ],
     }).end()
+    engine.scene?.sync(gpu)
     graph.record(encoder, target)
     device.queue.submit([
       encoder.finish(),
@@ -173,6 +186,7 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
     engine.gpu = gpu
     drs.min = TIER_MIN_SCALE[gpu.tier]
     void gpu.device.lost.then(info => engine.gpu === gpu && void recover(info.message))
+    engine.scene?.restore(gpu)
     await graph.restore(gpu)
     draw = frame(gpu)
     engine.status = 'running'

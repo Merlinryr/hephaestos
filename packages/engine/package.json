@@ -4,6 +4,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./debug": "./src/debug/index.ts",
     "./agent": "./src/core/agent.ts"
   }
 }

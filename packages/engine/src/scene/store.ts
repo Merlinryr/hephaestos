@@ -6,6 +6,8 @@ export const FLAGS = IL.offsets.flags / 4
 export const MESH = IL.offsets.mesh / 4
 export const MATERIAL = IL.offsets.material / 4
 export const ID = IL.offsets.id / 4
+/** A generational handle: 24-bit slot index, 8-bit generation. */
+export type Handle = number
 /** No parent, and an empty slot in the update order. */
 export const NONE = 0xFFFFFFFF
 /** Bit 0 of `InstanceGpu.flags` is reserved: set while the slot is live, so dead slots are skipped on the GPU too. */

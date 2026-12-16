@@ -1,0 +1,230 @@
+import type { Camera } from '../core/camera'
+import type { Engine } from '../core/engine'
+import type { Pass } from '../graph'
+import type { SceneGpu } from '../scene/gpu'
+import type { EntityJson } from '../scene/json'
+import type { Handle } from '../scene/store'
+import type { Pixels } from './readback'
+import { registerAgentApi, registerAgentState, registerCapture } from '../core/agent'
+import { defaultCamera, resolveCamera } from '../core/camera'
+import { CANVAS } from '../graph'
+import { loadEntities, saveEntities } from '../scene/json'
+import { NONE } from '../scene/store'
+import { createCameraControls } from './controls'
+import { cpuLinesPass, createDebugDraw } from './draw'
+import { createGizmo } from './gizmo'
+import { createGrid } from './grid'
+import { createPicker } from './pick'
+import { MESH } from './primitives'
+import { copyTexture, toPng } from './readback'
+import { createDebugSolids } from './solids'
+import { createStats } from './stats'
+import { createPresent, VIEW_MODES } from './views'
+import { createWireframe } from './wireframe'
+
+export interface SceneSnapshot { camera?: Partial<Camera>, entities: EntityJson[] }
+
+/**
+ * Dev tooling around an app's frame: view modes and overlays go before its display pass (the canvas writer).
+ * Create it before the engine and boot with `frame()`; `attach(engine)` after installAgentApi adds view, camera,
+ * scene and texture capture to `__heph`.
+ */
+export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
+  // text3d faces the engine camera once attached.
+  let camera = defaultCamera
+  const draw = createDebugDraw(() => camera())
+  const display = base.filter(p => p.writes.includes(CANVAS))
+  const content = base.filter(p => !display.includes(p))
+  let selection: Handle = NONE
+  let gizmo: ReturnType<typeof createGizmo> | undefined
+  const overlays = [
+    createGrid(),
+    createDebugSolids(world, undefined, 'outline', () => selection),
+    cpuLinesPass('debug.gizmo', () => gizmo?.draw()),
+    draw.pass,
+  ]
+  const present = createPresent()
+  const wire = createWireframe(world, 'overlay')
+  let wireOverlay = false
+  const views = new Map<string, Pass[]>()
+  let view = 'lit'
+
+  const frame = (extra: Pass[] = []): Pass[] => {
+    if (!views.has(view))
+      views.set(view, VIEW_MODES[view]!(world))
+    return [
+      ...content,
+      ...views.get(view)!,
+      ...(wireOverlay && view !== 'wireframe'
+        ? [wire]
+        : []),
+      ...overlays,
+      ...(view === 'lit'
+        ? display
+        : [present]),
+      ...extra,
+    ]
+  }
+
+  const attach = (engine: Engine) => {
+    camera = () => engine.camera
+    const setView = async (mode: string): Promise<void> => {
+      if (!VIEW_MODES[mode])
+        throw new Error(`unknown view ${mode}, expected ${Object.keys(VIEW_MODES).join(' | ')}`)
+      view = mode
+      await engine.use(frame())
+    }
+
+    // One frame with an extra pass that reads the texture last (so no alias reuses it) and copies it out.
+    const capture = async (name: string): Promise<string> => {
+      let read: (() => Promise<Pixels>) | undefined
+      const running = engine.status === 'running'
+      engine.pause()
+      try {
+        await engine.use(frame([
+          {
+            name: 'debug.capture',
+            kind: 'render',
+            reads: [name],
+            writes: [CANVAS],
+            record: (encoder, ctx) => {
+              read = copyTexture(ctx.gpu, encoder, ctx.read(name))
+            },
+          },
+        ]))
+        engine.render()
+        if (!read)
+          throw new Error(`capture: ${name} was not recorded`)
+        return await toPng(await read())
+      }
+      finally {
+        await engine.use(frame())
+        if (running)
+          engine.resume()
+      }
+    }
+
+    const scene = world.scene
+    const load = ({ camera, entities }: SceneSnapshot): void => {
+      if (camera) {
+        engine.camera = resolveCamera({
+          ...engine.camera,
+          ...camera,
+        })
+      }
+      // One undo step; despawning the roots takes their children with them.
+      scene.group(() => {
+        scene.query().filter(h => scene.get(h)!.parent === undefined).forEach(scene.despawn)
+        loadEntities(scene, entities, MESH)
+      })
+    }
+
+    registerAgentApi('view', async (mode?: string) => {
+      if (mode !== undefined)
+        await setView(mode)
+      return view
+    })
+    registerAgentApi('camera', {
+      get: () => structuredClone(engine.camera),
+      set: (json: Partial<Camera>) => structuredClone(engine.camera = resolveCamera({
+        ...engine.camera,
+        ...json,
+      })),
+    })
+    registerAgentApi('scene', {
+      load,
+      save: (): SceneSnapshot => ({
+        camera: structuredClone(engine.camera),
+        entities: saveEntities(scene, MESH),
+      }),
+      undo: () => scene.undo(),
+      redo: () => scene.redo(),
+      query: (mask = 0) => scene.query(mask),
+      get: (h: Handle) => scene.valid(h)
+        ? scene.get(h)
+        : undefined,
+    })
+    /** No handle (or an invalid one) clears the selection. */
+    const select = (h: Handle = NONE): Handle => selection = scene.valid(h)
+      ? h
+      : NONE
+    registerAgentApi('select', select)
+    registerAgentApi('wireframe', async (on?: boolean) => {
+      if (on !== undefined && on !== wireOverlay) {
+        wireOverlay = on
+        await engine.use(frame())
+      }
+      return wireOverlay
+    })
+    const { line, box, sphere, axes, text3d, frustum } = draw
+    registerAgentApi('draw', {
+      line,
+      box,
+      sphere,
+      axes,
+      text3d,
+      frustum,
+    })
+    registerAgentState('view', () => view)
+    registerAgentState('selection', () => scene.valid(selection)
+      ? selection
+      : NONE)
+    registerCapture(capture)
+
+    // R7: a click without a drag picks the instance under the cursor; F focuses it, Escape clears it.
+    const pick = createPicker(world)
+    const g = gizmo = createGizmo(engine, world, draw, () => selection)
+    registerAgentApi('gizmo', {
+      get: () => g.get(),
+      set: (s: Partial<typeof g.state>) => {
+        Object.assign(g.state, s)
+        return g.get()
+      },
+    })
+    const controls = createCameraControls(engine, e => g.down(e))
+    let press: [number, number] | undefined
+    engine.canvas.addEventListener('pointerdown', (e) => {
+      press = e.button === 0 && !g.dragging
+        ? [e.offsetX, e.offsetY]
+        : undefined
+    })
+    /** The handle under a canvas point in CSS pixels, NONE for the background. */
+    const pickAt = async (x: number, y: number): Promise<Handle> => {
+      const { canvas, gpu } = engine
+      if (!gpu)
+        return NONE
+      const k = canvas.width / canvas.clientWidth
+      return pick(gpu, engine.graph.uniforms.viewProj, x * k, y * k, canvas.width, canvas.height)
+    }
+    registerAgentApi('pick', pickAt)
+    engine.canvas.addEventListener('pointerup', async (e) => {
+      if (press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) <= 4)
+        select(await pickAt(e.offsetX, e.offsetY))
+    })
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape')
+        select(NONE)
+      if (e.code !== 'KeyF' || !scene.valid(selection))
+        return
+      const w = scene.get(selection)!.world
+      controls.focus([w[3]!, w[7]!, w[11]!], Math.max(2, Math.hypot(w[0]!, w[4]!, w[8]!) * 4))
+    })
+
+    const stats = createStats(engine, world)
+    registerAgentApi('stats', stats)
+    // For the app's overlay (R10).
+    return {
+      stats,
+      views: () => Object.keys(VIEW_MODES),
+      get view() {
+        return view
+      },
+      setView,
+      passes: () => engine.graph.passes.map(p => p.name),
+      disabled: () => engine.graph.dump().disabled,
+      toggle: (name: string) => engine.graph.toggle(name),
+    }
+  }
+
+  return { frame, attach, draw }
+}

@@ -6,8 +6,8 @@ import { build } from 'vite'
 
 const kb = n => +(gzipSync(n).length / 1024).toFixed(2)
 
-// Not lib mode: it inlines the wasm as base64 into the JS.
-async function bundle(entry) {
+// Not lib mode: it inlines the wasm as base64 into the JS. One build per entry set, so shared code lands in shared chunks.
+async function chunks(entries) {
   const out = await build({
     configFile: false,
     logLevel: 'silent',
@@ -16,28 +16,58 @@ async function bundle(entry) {
       minify: true,
       assetsInlineLimit: 0,
       rolldownOptions: {
-        input: fileURLToPath(new URL(entry, import.meta.url)),
+        input: Object.fromEntries(Object.entries(entries).map(([k, v]) => [
+          k,
+          fileURLToPath(new URL(v, import.meta.url)),
+        ])),
         preserveEntrySignatures: 'strict',
       },
     },
   })
-  return out.output.filter(c => c.type === 'chunk').map(c => c.code).join('')
+  const all = new Map(out.output.filter(c => c.type === 'chunk').map(c => [c.fileName, c]))
+  // An entry's code: its chunk plus every chunk it statically imports.
+  const files = (name) => {
+    const seen = new Set()
+    const visit = (f) => {
+      if (!seen.has(f)) {
+        seen.add(f)
+        all.get(f).imports.forEach(visit)
+      }
+    }
+    visit([
+      ...all.values(),
+    ].find(c => c.isEntry && c.name === name).fileName)
+    return seen
+  }
+  return {
+    files,
+    code: list => [...list].map(f => all.get(f).code).join(''),
+  }
 }
+
+const engine = await chunks({ core: '../packages/engine/src/index.ts', debug: '../packages/engine/src/debug/index.ts' })
+const core = engine.files('core')
+const debugOnly = [
+  ...engine.files('debug'),
+].filter(f => !core.has(f))
+// M05 V6: no agent or debug code reaches production.
+const leaked = engine.code(core).includes('__heph')
+const gpu = await chunks({ gpu: '../packages/engine/src/gpu/index.ts' })
 
 const rows = [
   [
     'engine core',
-    kb(await bundle('../packages/engine/src/index.ts')),
+    kb(engine.code(core)),
     60,
   ],
   [
     'gpu',
-    kb(await bundle('../packages/engine/src/gpu/index.ts')),
+    kb(gpu.code(gpu.files('gpu'))),
     12,
   ],
   [
-    'engine debug (agent)',
-    kb(await bundle('../packages/engine/src/core/agent.ts')),
+    'engine debug (lazy chunk, debug-only code)',
+    kb(engine.code(debugOnly)),
     30,
   ],
   [
@@ -46,7 +76,9 @@ const rows = [
     60,
   ],
 ]
-let failed = false
+let failed = leaked
+if (leaked)
+  console.log('✗ engine core contains __heph')
 for (const [name, size, budget] of rows) {
   failed ||= size > budget
   console.log(`${size <= budget

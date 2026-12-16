@@ -6,14 +6,20 @@ import { label } from './conventions'
 import { mapMessages, preprocess } from './preprocess'
 
 const ROOT = '../../shaders/'
-/** Every `.wgsl` under `packages/engine/shaders/`, keyed by path from there (`shared/math.wgsl`). */
-export const SHADERS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('../../shaders/**/*.wgsl', { query: '?raw', import: 'default', eager: true }))
-    .map(([path, code]) => [
-      path.slice(ROOT.length),
-      code,
-    ]),
-)
+function byPath(files: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).map(([path, code]) => [
+    path.slice(ROOT.length),
+    code,
+  ]))
+}
+
+/** Every `.wgsl` under `packages/engine/shaders/` but `debug/`, keyed by path from there (`shared/math.wgsl`). */
+export const SHADERS: Record<string, string> = byPath(import.meta.glob<string>(['../../shaders/**/*.wgsl', '!../../shaders/debug/**'], { query: '?raw', import: 'default', eager: true }))
+
+/** A lazy chunk adds its own shaders (a glob from `src/<folder>/`, so paths also start with `../../shaders/`). */
+export function registerShaders(files: Record<string, string>): void {
+  Object.assign(SHADERS, byPath(files))
+}
 
 export function gpuDefines({ caps, tier }: Gpu): Defines {
   return {

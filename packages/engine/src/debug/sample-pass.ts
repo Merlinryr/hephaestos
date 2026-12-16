@@ -15,10 +15,13 @@ interface SamplePassDesc {
   resources?: Record<string, ResourceDecl>
   /** Clears the target first; otherwise loads it. */
   clear?: GPUColor
+  blend?: GPUBlendState
+  /** Per source; default 'float'. Depth textures bind as 'unfilterable-float' (read with textureLoad). */
+  sampleTypes?: Record<string, GPUTextureSampleType>
 }
 
 /** A render pass that samples textures and draws 3 vertices into one target: blits, fullscreen post, test geometry. */
-export function createSamplePass({ name, shader, vertex, fragment, sources, target = CANVAS, format, resources, clear }: SamplePassDesc): Pass {
+export function createSamplePass({ name, shader, vertex, fragment, sources, target = CANVAS, format, resources, clear, blend, sampleTypes = {} }: SamplePassDesc): Pass {
   let pipeline: GPURenderPipeline | undefined
   let layout: GPUBindGroupLayout | undefined
   let group: GPUBindGroup | undefined
@@ -33,7 +36,11 @@ export function createSamplePass({ name, shader, vertex, fragment, sources, targ
         label: label(name, 'sample'),
         entries: [
           { binding: 0, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-          ...sources.map((_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: {} })),
+          ...sources.map((n, i) => ({
+            binding: i + 1,
+            visibility: GPUShaderStage.FRAGMENT,
+            texture: { sampleType: sampleTypes[n] ?? 'float' },
+          })),
         ],
       })
       pipeline = await renderPipeline(gpu, {
@@ -50,7 +57,10 @@ export function createSamplePass({ name, shader, vertex, fragment, sources, targ
         fragment: {
           entryPoint: fragment,
           targets: [
-            { format: format ?? gpu.format },
+            {
+              format: format ?? gpu.format,
+              ...(blend && { blend }),
+            },
           ],
         },
       })

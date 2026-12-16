@@ -72,7 +72,10 @@ export function createGraph(onFrame: (t: Timing) => void) {
       texture: (name, d, size) => texture(gpu, name, {
         size: [...size],
         format: d.format,
-        usage: d.usage,
+        // Dev: any graph texture can be captured (__heph.capture).
+        usage: import.meta.env.DEV
+          ? d.usage | GPUTextureUsage.COPY_SRC
+          : d.usage,
       }),
       buffer: (name, d) => buffer(gpu, name, d.size, d.usage),
     })

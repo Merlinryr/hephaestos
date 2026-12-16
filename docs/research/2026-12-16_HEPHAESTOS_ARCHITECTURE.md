@@ -66,7 +66,7 @@ apps/playground/             Vite app: scenes/*.json, debug UI (components/atoms
 packages/engine/src/core/    status, clock, loop, input
 packages/engine/src/gpu/     device, caps, tiers, resources, shaders, pipelines
 packages/engine/src/graph/   frame graph, transient pool, profiler
-packages/engine/src/scene/   views over the wasm scene store, handles
+packages/engine/src/scene/   TS SoA scene store, handles, undo (D3)
 packages/engine/src/render/  geometry/ shading/ shadows/ gi/ foliage/ water/ post/ fog/
 packages/engine/src/debug/   cameras, grid, draw, gizmos, wireframe, overlay, agent API
 packages/engine/src/wasm/    loader, layout.gen.ts

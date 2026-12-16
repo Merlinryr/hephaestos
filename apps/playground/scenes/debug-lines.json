@@ -1,0 +1,8 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["debug.solids", "bench.gpu-lines", "bench.cpu-lines", "basic.post"],
+  "camera": { "mode": "orbit", "target": [0, 0.5, 0], "yaw": 0.7, "pitch": -0.6, "distance": 10 },
+  "entities": [
+    { "mesh": "plane", "material": "#5a5f66", "transform": { "scale": 10 } }
+  ]
+}

@@ -1,4 +1,4 @@
-// Dev-only agent API on globalThis.__heph. Lanes add namespaces with registerAgentApi from their own folders.
+// Dev-only agent API on globalThis.__heph. Lanes add namespaces (or top-level functions), state fields and capture targets from their own folders.
 import type { Gpu } from '../gpu/device'
 import type { Engine } from './engine'
 import { timestampResolution } from '../gpu/probe'
@@ -13,12 +13,24 @@ declare global {
 }
 
 const api: Record<string, unknown> = {}
+const states: Record<string, () => unknown> = {}
+let capturer: ((name: string) => Promise<string>) | undefined
 
-export function registerAgentApi(namespace: string, fns: Fns): void {
+export function registerAgentApi(namespace: string, fns: Fns | ((...args: never[]) => unknown)): void {
   if (namespace in api)
     throw new Error(`__heph.${namespace} is already registered`)
   api[namespace] = fns
   globalThis.__heph = api
+}
+
+/** Adds a field to `__heph.state()`. */
+export function registerAgentState(key: string, read: () => unknown): void {
+  states[key] = read
+}
+
+/** Handles `__heph.capture(name)` for every name but 'canvas': resolves to a PNG data URL. */
+export function registerCapture(capture: (name: string) => Promise<string>): void {
+  capturer = capture
 }
 
 export function installAgentApi(engine: Engine): void {
@@ -34,11 +46,18 @@ export function installAgentApi(engine: Engine): void {
       clock: engine.clock.status,
       steps: engine.clock.steps,
       renderScale: engine.renderScale,
+      ...Object.fromEntries(Object.entries(states).map(([k, read]) => [
+        k,
+        read(),
+      ])),
     }),
     // Renders in the same task as toDataURL, or the WebGPU canvas reads back blank.
     capture: (name = 'canvas') => {
-      if (name !== 'canvas')
-        throw new Error(`unknown capture target ${name}`)
+      if (name !== 'canvas') {
+        if (!capturer)
+          throw new Error(`unknown capture target ${name}`)
+        return capturer(name)
+      }
       engine.render()
       return engine.canvas.toDataURL('image/png')
     },

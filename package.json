@@ -10,6 +10,7 @@
     "build:wasm": "cargo build -p heph --release --target wasm32-unknown-unknown && wasm-opt -Oz target/wasm32-unknown-unknown/release/heph.wasm -o packages/engine/src/wasm/heph.wasm",
     "check": "pnpm build:wasm && node tools/gen-layouts.mjs --check && tsc --noEmit && eslint . && vitest run --exclude '.claude/**' && cargo test -q",
     "test:gpu": "node tools/golden.mjs",
+    "test:debug": "node tests/gpu/debug-toolkit.mjs",
     "bench": "node tools/bench.mjs",
     "bench:drs": "node tools/drs.mjs",
     "caps": "node tools/caps.mjs",
