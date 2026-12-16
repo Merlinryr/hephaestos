@@ -1,11 +1,19 @@
 import { expect, it } from 'vitest'
 import { Scene } from './scene'
 
-const at = (x: number) => ({ pos: [x, 0, 0] as [number, number, number], scale: 1, rot: [0, 0, 0, 1] as [number, number, number, number] })
+function at(x: number) {
+  return {
+    pos: [x, 0, 0] as [number, number, number],
+    scale: 1,
+    rot: [0, 0, 0, 1] as [number, number, number, number],
+  }
+}
 
 it('a group and an open begin/end span are one undo step each', () => {
   const s = new Scene()
-  const hs = s.group(() => [0, 1, 2].map(x => s.spawn({ transform: at(x) })))
+  const hs = s.group(() => [0, 1, 2].map(x => s.spawn({
+    transform: at(x),
+  })))
   s.begin()
   for (let x = 1; x <= 5; x++) s.setTransform(hs[2]!, at(10 + x))
   s.end()
