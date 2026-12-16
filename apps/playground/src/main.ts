@@ -21,6 +21,15 @@ const PASSES = {
     target: 'hdr',
     format: HDR_FORMAT,
   }),
+  'post.grade': () => createSamplePass({
+    name: 'post.grade',
+    shader: 'post/grade.wgsl',
+    vertex: 'fullscreen',
+    fragment: 'grade',
+    sources: ['hdr'],
+    target: 'hdr',
+    format: HDR_FORMAT,
+  }),
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
 } satisfies Record<string, () => Pass | Pass[]>

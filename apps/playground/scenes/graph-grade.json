@@ -1,0 +1,6 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["basic.post", "basic.draw", "post.grade", "smoke.fill"],
+  "order": ["smoke.fill", "basic.draw", "post.grade", "basic.post"],
+  "golden": {}
+}
