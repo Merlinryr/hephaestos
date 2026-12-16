@@ -50,3 +50,4 @@ Lanes: `gpu` (all items). Runs in parallel with [M03](M03_RUST_CORE.md).
   - V3 was a manual run with no kept test.
   - Open: VA1 (owner, three devices), VA2 (M06 lane agent).
 - 2026-12-16 [lead] re-verification on a clean worktree: `pnpm check` (6 Vitest, cargo), `pnpm size` (gpu 5.66 KB gz), `test:gpu` full, `--caps=min` and both with `--lose` all exit 0, mad 0.000%. V3 re-run by hand: still names `shared/math.wgsl:12`. V5 in headless Chromium: default `high` with 6 optional features, `?tier=low` → `low`, `tier('nope')` rejects. Still open: VA1, VA2, real HiDPI (R4), a kept V3 test.
+- 2026-12-16 re-verification on `main` (6f020af): `pnpm check` exit 0, `pnpm size` gpu 5.71 KB gz, `test:gpu` full, `--caps=min` and `--lose` exit 0 on `clear` and `gpu-smoke`, mad 0.000%. V5 on SwiftShader: `caps().tier` `low`, `?tier=low` → `low`, no console errors. V3 not re-run. Still open: VA1, VA2.
