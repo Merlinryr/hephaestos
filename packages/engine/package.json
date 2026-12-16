@@ -1,0 +1,9 @@
+{
+  "name": "@heph/engine",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./agent": "./src/core/agent.ts"
+  }
+}

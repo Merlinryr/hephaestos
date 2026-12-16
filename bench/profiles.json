@@ -1,0 +1,7 @@
+{
+  "dev": { "base": "desktop-mid", "factor": null, "note": "This machine. The owner measures its speed vs. desktop-mid once and sets factor; budgets = base × factor." },
+  "desktop-mid": { "fps": 120, "gpuMs": 7.0, "cpuMs": 4.0, "device": "RTX 3060 / RX 6600 class, 1080p, Chrome" },
+  "laptop-igpu": { "fps": 120, "gpuMs": 7.0, "cpuMs": 4.0, "device": "Iris Xe / Radeon 780M, 1080p" },
+  "apple": { "fps": 120, "gpuMs": 7.0, "cpuMs": 4.0, "device": "M1, Safari 26, Retina" },
+  "phone": { "fps": 60, "gpuMs": 14.0, "cpuMs": 6.0, "device": "Snapdragon 8 Gen 2 Chrome, iPhone 15 Safari 26" }
+}

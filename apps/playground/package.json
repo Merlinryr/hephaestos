@@ -1,0 +1,8 @@
+{
+  "name": "@heph/playground",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@heph/engine": "workspace:*"
+  }
+}

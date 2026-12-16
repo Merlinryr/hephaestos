@@ -1,0 +1,17 @@
+{
+  "Transform": { "pos": "vec3f", "scale": "f32", "rot": "vec4f" },
+  "InstanceGpu": { "model": "mat3x4f", "mesh": "u32", "material": "u32", "flags": "u32", "id": "u32" },
+  "FrameUniforms": {
+    "view": "mat4x4f",
+    "proj": "mat4x4f",
+    "viewProj": "mat4x4f",
+    "invViewProj": "mat4x4f",
+    "prevViewProj": "mat4x4f",
+    "camPos": "vec3f",
+    "time": "f32",
+    "frame": "u32",
+    "jitter": "vec2f",
+    "renderSize": "vec2f",
+    "outputSize": "vec2f"
+  }
+}

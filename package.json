@@ -1,0 +1,27 @@
+{
+  "name": "hephaestos",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "scripts": {
+    "prepare": "pnpm build:wasm",
+    "dev": "node tools/serve.mjs",
+    "gen": "node tools/gen-layouts.mjs",
+    "build:wasm": "cargo build -p heph --release --target wasm32-unknown-unknown && wasm-opt -Oz target/wasm32-unknown-unknown/release/heph.wasm -o packages/engine/src/wasm/heph.wasm",
+    "check": "pnpm build:wasm && node tools/gen-layouts.mjs --check && tsc --noEmit && eslint . && vitest run && cargo test -q",
+    "test:gpu": "node tools/golden.mjs",
+    "bench": "node tools/bench.mjs",
+    "size": "node tools/size.mjs",
+    "verify": "pnpm check && pnpm size && pnpm test:gpu"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "10.0.0",
+    "@types/node": "26.6.12",
+    "@webgpu/types": "0.1.74",
+    "eslint": "10.17.0",
+    "playwright": "1.64.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

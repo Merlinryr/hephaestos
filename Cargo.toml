@@ -1,0 +1,9 @@
+[workspace]
+members = [ "crates/heph" ]
+resolver = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1

@@ -1,0 +1,104 @@
+// pnpm test:gpu [scene…] [--caps=min] [--update]. Renders every scene with a `golden` field on SwiftShader and diffs it.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { launch } from './browser.mjs'
+
+const args = process.argv.slice(2)
+const update = args.includes('--update')
+const caps = args.find(a => a.startsWith('--caps='))?.slice(7) ?? 'full'
+const only = args.filter(a => !a.startsWith('--'))
+const scenesDir = new URL('../apps/playground/scenes/', import.meta.url)
+const goldenDir = new URL('../tests/golden/', import.meta.url)
+const outDir = new URL('out/', goldenDir)
+const defaults = { mad: 0.005, off: 0.001 } // ROADMAP default thresholds
+
+const scenes = readdirSync(scenesDir)
+  .filter(f => f.endsWith('.json'))
+  .map(f => ({
+    name: f.slice(0, -5),
+    ...JSON.parse(readFileSync(new URL(f, scenesDir), 'utf8')),
+  }))
+  .filter(s => s.golden && (!only.length || only.includes(s.name)))
+
+const png = url => Buffer.from(url.split(',')[1], 'base64')
+
+// In-page diff: mean absolute difference and share of pixels off by more than 8/255, plus an amplified diff image.
+async function diff([a, b]) {
+  const pixels = async (url) => {
+    const img = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+    const g = new OffscreenCanvas(img.width, img.height).getContext('2d')
+    g.drawImage(img, 0, 0)
+    return g.getImageData(0, 0, img.width, img.height)
+  }
+  const [x, y] = await Promise.all([
+    pixels(a),
+    pixels(b),
+  ])
+  if (x.width !== y.width || x.height !== y.height)
+    return { mad: 1, off: 1, diff: null }
+  const out = new ImageData(x.width, x.height)
+  let sum = 0
+  let off = 0
+  for (let i = 0; i < x.data.length; i += 4) {
+    let max = 0
+    for (let c = 0; c < 3; c++) {
+      const e = Math.abs(x.data[i + c] - y.data[i + c])
+      sum += e
+      max = Math.max(max, e)
+    }
+    off += max > 8
+      ? 1
+      : 0
+    out.data[i] = Math.min(255, max * 8)
+    out.data[i + 3] = 255
+  }
+  const canvas = new OffscreenCanvas(x.width, x.height)
+  canvas.getContext('2d').putImageData(out, 0, 0)
+  const blob = await canvas.convertToBlob()
+  const diff = await new Promise(r => Object.assign(new FileReader(), {
+    onload: e => r(e.target.result),
+  }).readAsDataURL(blob))
+  const n = x.width * x.height
+  return { mad: sum / (n * 3 * 255), off: off / n, diff }
+}
+
+const b = await launch(['--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader'])
+mkdirSync(outDir, { recursive: true })
+let failed = scenes.length === 0
+for (const s of scenes) {
+  const page = await b.open({ scene: s.name, caps })
+  const { status } = await page.evaluate(() => __heph.state())
+  const ref = new URL(`${s.name}.png`, goldenDir)
+  if (status !== 'running') {
+    console.error(`✗ ${s.name}: engine ${status}\n  ${(await page.evaluate(() => __heph.log())).join('\n  ')}`)
+    failed = true
+    continue
+  }
+  const shot = await page.evaluate(() => __heph.capture())
+  writeFileSync(new URL(`${s.name}.png`, outDir), png(shot))
+  if (update) {
+    writeFileSync(ref, png(shot))
+    console.log(`↻ ${s.name}: reference updated`)
+    continue
+  }
+  if (!existsSync(ref)) {
+    console.error(`✗ ${s.name}: no reference, the lead runs --update`)
+    failed = true
+    continue
+  }
+  const tol = {
+    ...defaults,
+    ...s.golden,
+  }
+  const r = await page.evaluate(diff, [shot, `data:image/png;base64,${readFileSync(ref).toString('base64')}`])
+  if (r.diff)
+    writeFileSync(new URL(`${s.name}.diff.png`, outDir), png(r.diff))
+  const ok = r.mad <= tol.mad && r.off <= tol.off
+  failed ||= !ok
+  console.log(`${ok ? '✓' : '✗'} ${s.name} [caps=${caps}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)
+}
+if (b.errors.length) {
+  console.error(`✗ console errors:\n  ${b.errors.join('\n  ')}`)
+  failed = true
+}
+await b.close()
+process.exit(failed ? 1 : 0)
