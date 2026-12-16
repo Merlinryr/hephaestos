@@ -75,12 +75,13 @@ export interface FrameUniforms {
   camPos: [number, number, number]
   time: number
   frame: number
+  alpha: number
   jitter: [number, number]
   renderSize: [number, number]
   outputSize: [number, number]
 }
 
-export const FrameUniformsLayout = { size: 368, align: 16, offsets: { view: 0, proj: 64, viewProj: 128, invViewProj: 192, prevViewProj: 256, camPos: 320, time: 332, frame: 336, jitter: 344, renderSize: 352, outputSize: 360 } } as const
+export const FrameUniformsLayout = { size: 368, align: 16, offsets: { view: 0, proj: 64, viewProj: 128, invViewProj: 192, prevViewProj: 256, camPos: 320, time: 332, frame: 336, alpha: 340, jitter: 344, renderSize: 352, outputSize: 360 } } as const
 
 export function readFrameUniforms(dv: DataView, at = 0): FrameUniforms {
   return {
@@ -92,6 +93,7 @@ export function readFrameUniforms(dv: DataView, at = 0): FrameUniforms {
     camPos: [dv.getFloat32(at + 320, true), dv.getFloat32(at + 324, true), dv.getFloat32(at + 328, true)],
     time: dv.getFloat32(at + 332, true),
     frame: dv.getUint32(at + 336, true),
+    alpha: dv.getFloat32(at + 340, true),
     jitter: [dv.getFloat32(at + 344, true), dv.getFloat32(at + 348, true)],
     renderSize: [dv.getFloat32(at + 352, true), dv.getFloat32(at + 356, true)],
     outputSize: [dv.getFloat32(at + 360, true), dv.getFloat32(at + 364, true)],
@@ -184,6 +186,7 @@ export function writeFrameUniforms(dv: DataView, v: FrameUniforms, at = 0): void
   dv.setFloat32(at + 328, v.camPos[2], true)
   dv.setFloat32(at + 332, v.time, true)
   dv.setUint32(at + 336, v.frame, true)
+  dv.setFloat32(at + 340, v.alpha, true)
   dv.setFloat32(at + 344, v.jitter[0], true)
   dv.setFloat32(at + 348, v.jitter[1], true)
   dv.setFloat32(at + 352, v.renderSize[0], true)

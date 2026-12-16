@@ -26,6 +26,7 @@ struct FrameUniforms {
   camPos: vec3f,
   time: f32,
   frame: u32,
+  alpha: f32,
   jitter: vec2f,
   renderSize: vec2f,
   outputSize: vec2f,

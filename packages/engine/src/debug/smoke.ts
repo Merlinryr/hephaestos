@@ -1,16 +1,28 @@
-import type { EngineModule } from '../core/engine'
-import { computePipeline, label, renderPipeline, sampler, texture } from '../gpu'
+import type { Pass } from '../graph'
+import { computePipeline, label } from '../gpu'
+import { frameLayout } from '../graph'
+import { createSamplePass } from './sample-pass'
 
-const SIZE = 256
+const SHADER = 'debug/smoke.wgsl'
 
-/** gpu-smoke scene: one compute pass writes a gradient, one render pass blits it. Built on the public gpu/ surface only. */
-export function createSmoke(): EngineModule {
-  let state: { fill: GPUComputePipeline, blit: GPURenderPipeline, write: GPUBindGroup, read: GPUBindGroup, gradient: GPUTexture } | undefined
+/** gpu-smoke compute half: an octahedral normal gradient into `smoke.gradient`, at render size. */
+export function createSmokeFill(): Pass {
+  const name = 'smoke.fill'
+  let pipeline: GPUComputePipeline | undefined
+  let layout: GPUBindGroupLayout | undefined
+  let group: GPUBindGroup | undefined
+  let size: readonly [number, number] = [1, 1]
   return {
+    name,
+    kind: 'compute',
+    reads: [],
+    writes: ['smoke.gradient'],
+    resources: {
+      'smoke.gradient': { format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING },
+    },
     async restore(gpu) {
-      const { device } = gpu
-      const writeLayout = device.createBindGroupLayout({
-        label: label('smoke', 'write'),
+      layout = gpu.device.createBindGroupLayout({
+        label: label(name, 'write'),
         entries: [
           {
             binding: 0,
@@ -19,90 +31,52 @@ export function createSmoke(): EngineModule {
           },
         ],
       })
-      const readLayout = device.createBindGroupLayout({
-        label: label('smoke', 'read'),
-        entries: [
-          { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-          { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-        ],
-      })
-      const [fill, blit] = await Promise.all([
-        computePipeline(gpu, {
-          label: label('smoke', 'fill'),
-          shader: 'debug/smoke.wgsl',
-          layout: device.createPipelineLayout({
-            label: label('smoke', 'fill'),
-            bindGroupLayouts: [writeLayout],
-          }),
-          compute: { entryPoint: 'fill' },
-        }),
-        renderPipeline(gpu, {
-          label: label('smoke', 'blit'),
-          shader: 'debug/smoke.wgsl',
-          layout: device.createPipelineLayout({
-            label: label('smoke', 'blit'),
-            bindGroupLayouts: [readLayout],
-          }),
-          vertex: { entryPoint: 'vs' },
-          fragment: {
-            entryPoint: 'fs',
-            targets: [
-              { format: gpu.format },
-            ],
-          },
-        }),
-      ])
-      const gradient = texture(gpu, label('smoke', 'gradient'), {
-        size: [SIZE, SIZE],
-        format: 'rgba8unorm',
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-      })
-      const view = gradient.createView()
-      state?.gradient.destroy()
-      state = {
-        fill,
-        blit,
-        gradient,
-        write: device.createBindGroup({
-          label: label('smoke', 'write'),
-          layout: writeLayout,
-          entries: [
-            { binding: 0, resource: view },
+      pipeline = await computePipeline(gpu, {
+        label: label(name, 'pipeline'),
+        shader: SHADER,
+        layout: gpu.device.createPipelineLayout({
+          label: label(name, 'layout'),
+          bindGroupLayouts: [
+            frameLayout(gpu),
+            layout,
           ],
         }),
-        read: device.createBindGroup({
-          label: label('smoke', 'read'),
-          layout: readLayout,
-          entries: [
-            { binding: 0, resource: view },
-            {
-              binding: 1,
-              resource: sampler(gpu, { magFilter: 'linear', minFilter: 'linear' }),
-            },
-          ],
-        }),
-      }
+        compute: { entryPoint: 'fill' },
+      })
     },
-    encode(encoder, target) {
-      if (!state)
-        return
-      const compute = encoder.beginComputePass({
-        label: label('smoke', 'fill'),
-      })
-      compute.setPipeline(state.fill)
-      compute.setBindGroup(0, state.write)
-      compute.dispatchWorkgroups(SIZE / 8, SIZE / 8)
-      compute.end()
-      const pass = encoder.beginRenderPass({
-        label: label('smoke', 'blit'),
-        colorAttachments: [
-          { view: target, loadOp: 'load', storeOp: 'store' },
+    setup(ctx) {
+      size = ctx.renderSize
+      group = ctx.gpu.device.createBindGroup({
+        label: label(name, 'write'),
+        layout: layout!,
+        entries: [
+          {
+            binding: 0,
+            resource: ctx.write('smoke.gradient').createView(),
+          },
         ],
       })
-      pass.setPipeline(state.blit)
-      pass.setBindGroup(0, state.read)
-      pass.draw(3)
+    },
+    record(encoder, ctx) {
+      const pass = encoder.beginComputePass({
+        label: label(name, 'pass'),
+      })
+      pass.setPipeline(pipeline!)
+      pass.setBindGroup(0, ctx.frame)
+      pass.setBindGroup(1, group!)
+      pass.dispatchWorkgroups(Math.ceil(size[0] / 8), Math.ceil(size[1] / 8))
       pass.end()
     },
   }
+}
+
+/** gpu-smoke render half: blits `smoke.gradient` to the canvas. */
+export function createSmokeBlit(): Pass {
+  return createSamplePass({
+    name: 'smoke.blit',
+    shader: SHADER,
+    vertex: 'vs',
+    fragment: 'fs',
+    sources: ['smoke.gradient'],
+  })
 }

@@ -10,6 +10,9 @@ export type Tier = typeof TIERS[number]
 /** Output pixel cap per tier: 720p, 1440p, 4K. */
 export const TIER_MAX_PIXELS: Readonly<Record<Tier, number>> = { low: 1280 * 720, mid: 2560 * 1440, high: 3840 * 2160 }
 
+// shortcut: lower bound of dynamic resolution, picked so higher tiers keep more detail; tune on the M14 device matrix.
+export const TIER_MIN_SCALE: Readonly<Record<Tier, number>> = { low: 0.5, mid: 0.6, high: 0.7 }
+
 export const isTier = (v: unknown): v is Tier => TIERS.includes(v as Tier)
 
 // Architecture §5: mobile runs `low`. iPadOS Safari reports a Mac user agent.

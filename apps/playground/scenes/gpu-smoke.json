@@ -1,5 +1,5 @@
 {
   "clear": [0, 0, 0, 1],
-  "modules": ["smoke"],
+  "passes": ["smoke.fill", "smoke.blit"],
   "golden": {}
 }
