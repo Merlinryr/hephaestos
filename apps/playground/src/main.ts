@@ -29,11 +29,10 @@ else {
     ...(isTier(tier) && { tier }),
     clear: scene.clear,
     modules: (scene.modules ?? []).map(m => MODULES[m]()),
+    onStop: (status, reason) => status === 'error' && notice(reason === 'webgpu-unsupported'
+      ? UNSUPPORTED
+      : `Engine error: ${reason}`),
   })
   if (import.meta.env.DEV)
     (await import('@heph/engine/agent')).installAgentApi(engine)
-  if (engine.reason === 'webgpu-unsupported')
-    notice(UNSUPPORTED)
-  else if (engine.status === 'error')
-    notice(`Engine error: ${engine.reason}`)
 }

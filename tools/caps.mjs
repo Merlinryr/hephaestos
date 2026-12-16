@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { launch } from './browser.mjs'
 
-const b = await launch()
+const b = await launch([], { unsafe: false })
 const page = await b.open({ scene: 'clear' })
 const { status } = await page.evaluate(() => __heph.state())
 if (status !== 'running') {
@@ -21,6 +21,7 @@ const file = new URL(`../bench/caps/chromium-${slug(caps.adapter.vendor)}-${slug
 mkdirSync(new URL('.', file), { recursive: true })
 writeFileSync(file, `${JSON.stringify({
   userAgent,
+  flags: [],
   date: new Date().toISOString(),
   ...caps,
 }, null, 2)}\n`)

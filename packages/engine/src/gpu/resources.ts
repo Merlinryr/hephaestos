@@ -37,7 +37,7 @@ export class GrowBuffer {
   version = 0
 
   constructor(private readonly gpu: Gpu, readonly label: string, size: number, usage: GPUBufferUsageFlags) {
-    this.buffer = buffer(gpu, label, Math.max(4, size), usage | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST)
+    this.buffer = buffer(gpu, label, Math.max(4, Math.ceil(size / 4) * 4), usage | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST)
   }
 
   /** Grows to hold at least `bytes`. True when the GPUBuffer was replaced. */

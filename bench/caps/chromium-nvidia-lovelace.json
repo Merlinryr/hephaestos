@@ -1,6 +1,7 @@
 {
   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
-  "date": "2026-12-16T15:07:15.696Z",
+  "flags": [],
+  "date": "2026-12-16T15:14:05.338Z",
   "mode": "full",
   "features": [
     "core-features-and-limits",
@@ -35,17 +36,17 @@
   "wgsl": [
     "packed_4x8_integer_dot_product",
     "subgroup_uniformity",
-    "fragment_depth",
     "immediate_address_space",
+    "fragment_depth",
     "linear_indexing",
     "subgroup_id",
     "readonly_and_readwrite_storage_textures",
     "swizzle_assignment",
     "unrestricted_pointer_parameters",
     "buffer_view",
+    "pointer_composite_access",
     "texture_and_sampler_let",
     "texture_formats_tier1",
-    "pointer_composite_access",
     "uniform_buffer_standard_layout"
   ],
   "adapter": {
@@ -58,18 +59,13 @@
       "rg11b10ufloat-renderable",
       "texture-formats-tier1",
       "bgra8unorm-storage",
-      "chromium-experimental-multi-draw-indirect",
       "texture-compression-bc",
       "dual-source-blending",
       "core-features-and-limits",
-      "chromium-experimental-sampling-resource-table",
-      "chromium-experimental-timestamp-query-inside-passes",
       "float32-filterable",
       "indirect-first-instance",
       "float32-blendable",
-      "atomic-vec2u-min-max",
       "subgroup-size-control",
-      "texture-compression-unaligned",
       "depth-clip-control",
       "texture-compression-bc-sliced-3d",
       "timestamp-query",
@@ -82,5 +78,5 @@
     ]
   },
   "tier": "high",
-  "timestampNs": 1024
+  "timestampNs": 65536
 }

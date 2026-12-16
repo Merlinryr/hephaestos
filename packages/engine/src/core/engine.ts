@@ -16,6 +16,8 @@ export interface EngineModule {
 }
 
 export interface EngineOptions extends GpuOptions {
+  /** Called on every move to 'lost' or 'error', at boot or later. */
+  onStop?: (status: 'lost' | 'error', reason: string) => void
   clear?: GPUColor
   modules?: EngineModule[]
 }
@@ -32,7 +34,7 @@ export interface Engine {
   setTier: (tier: Tier) => Promise<void>
 }
 
-export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0, 1], modules = [], ...opts }: EngineOptions = {}): Promise<Engine> {
+export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0, 1], modules = [], onStop, ...opts }: EngineOptions = {}): Promise<Engine> {
   let raf = 0
   let draw = (): void => {}
   const loop = (): void => {
@@ -73,6 +75,7 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
     draw = () => {}
     Object.assign(engine, { status, reason })
     log(`${status}: ${reason}`)
+    onStop?.(status, reason)
   }
 
   const frame = (gpu: Gpu) => (): void => {
@@ -112,8 +115,10 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
       ...opts,
       ...(engine.gpu && { tier: engine.gpu.tier }),
     })
-    if (!gpu)
+    if (!gpu && engine.status === 'booting')
       return stop('error', 'webgpu-unsupported')
+    if (!gpu)
+      throw new Error('no WebGPU adapter')
     engine.gpu = gpu
     void gpu.device.lost.then(info => engine.gpu === gpu && void recover(info.message))
     await restore(gpu)
