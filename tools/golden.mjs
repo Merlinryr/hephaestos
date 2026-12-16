@@ -1,4 +1,5 @@
 // pnpm test:gpu [scene…] [--caps=min] [--lose] [--update]. --lose destroys the device first and expects recovery within 2 s. Renders every scene with a `golden` field on SwiftShader and diffs it.
+// Captures are taken at clock step 10 from a reset clock, twice: both must be pixel-identical. A scene's `order` must match __heph.graph().
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { launch } from './browser.mjs'
 
@@ -78,7 +79,23 @@ for (const s of scenes) {
     await page.evaluate(() => __heph.gpu.loseDevice())
     await page.waitForFunction(() => __heph.state().status === 'running', null, { timeout: 2000 })
   }
-  const shot = await page.evaluate(() => __heph.capture())
+  if (s.order) {
+    const order = (await page.evaluate(() => __heph.graph())).passes.map(p => p.name)
+    if (order.join() !== s.order.join()) {
+      console.error(`✗ ${s.name}: pass order ${order.join(' → ')}, expected ${s.order.join(' → ')}`)
+      failed = true
+    }
+  }
+  const replay = () => page.evaluate(() => {
+    __heph.clock.reset()
+    __heph.step(10)
+    return __heph.capture()
+  })
+  const shot = await replay()
+  if (shot !== await replay()) {
+    console.error(`✗ ${s.name}: two replays of step(10) differ`)
+    failed = true
+  }
   writeFileSync(new URL(`${s.name}.png`, outDir), png(shot))
   if (update) {
     writeFileSync(ref, png(shot))

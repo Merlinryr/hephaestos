@@ -1,2 +1,5 @@
+export * from './clock'
+export * from './drs'
 export * from './engine'
+export * from './input'
 export * from './log'

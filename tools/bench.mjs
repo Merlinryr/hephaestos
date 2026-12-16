@@ -17,17 +17,16 @@ const factor = profile.base ? profile.factor : 1
 // Developer features stop timestamp queries being quantized to 100 µs.
 const b = await launch(['--enable-webgpu-developer-features'])
 const page = await b.open({ scene }, { width: 1920, height: 1080 })
-const samples = await page.evaluate(n => __heph.frames(n), frames)
+const { cpuMs, profile: timings } = await page.evaluate(n => __heph.frames(n), frames)
 await b.close()
 
-function stat(key) {
-  const v = samples.map(s => s[key]).sort((x, y) => x - y)
-  return { median: +v[Math.floor(v.length / 2)].toFixed(3), p95: +v[Math.floor(v.length * 0.95)].toFixed(3) }
-}
+const v = cpuMs.sort((x, y) => x - y)
+// frame: main-thread ms over all frames (median, p95) and GPU median (timestamps, else submit → done). Passes: medians of the last 64 frames.
 const passes = {
+  ...timings,
   frame: {
-    cpuMs: stat('cpuMs'),
-    gpuMs: stat('gpuMs'),
+    cpuMs: { median: +v[Math.floor(v.length / 2)].toFixed(3), p95: +v[Math.floor(v.length * 0.95)].toFixed(3) },
+    gpuMs: timings.frame.gpuMs,
   },
 }
 const budget = factor == null
@@ -43,11 +42,11 @@ writeFileSync(new URL(`../bench/${scene}.json`, import.meta.url), `${JSON.string
 }, null, 2)}\n`)
 
 const f = passes.frame
-console.log(`${scene} (${frames} frames, profile ${name}): cpu median ${f.cpuMs.median.toFixed(3)} ms p95 ${f.cpuMs.p95.toFixed(3)} ms, gpu median ${f.gpuMs.median.toFixed(3)} ms p95 ${f.gpuMs.p95.toFixed(3)} ms`)
+console.log(`${scene} (${frames} frames, profile ${name}): cpu median ${f.cpuMs.median.toFixed(3)} ms p95 ${f.cpuMs.p95.toFixed(3)} ms, gpu median ${f.gpuMs.toFixed(3)} ms`)
 if (!budget) {
   console.warn(`profile ${name} has no factor yet: not gated`)
 }
-else if (f.cpuMs.median > budget.cpuMs || f.gpuMs.median > budget.gpuMs) {
+else if (f.cpuMs.median > budget.cpuMs || f.gpuMs > budget.gpuMs) {
   console.error(`✗ over budget (cpu ${budget.cpuMs} ms, gpu ${budget.gpuMs} ms)`)
   process.exit(1)
 }

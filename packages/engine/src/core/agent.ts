@@ -28,7 +28,13 @@ export function installAgentApi(engine: Engine): void {
     return engine.gpu
   }
   Object.assign(api, {
-    state: () => ({ status: engine.status, version: engine.version }),
+    state: () => ({
+      status: engine.status,
+      version: engine.version,
+      clock: engine.clock.status,
+      steps: engine.clock.steps,
+      renderScale: engine.renderScale,
+    }),
     // Renders in the same task as toDataURL, or the WebGPU canvas reads back blank.
     capture: (name = 'canvas') => {
       if (name !== 'canvas')
@@ -39,21 +45,39 @@ export function installAgentApi(engine: Engine): void {
     log: () => [
       ...logs(),
     ],
-    // shortcut: gpuMs is submit→onSubmittedWorkDone, replace with timestamp queries in M04.
+    // Loop and clock stopped (render scale 1), each frame awaited: main-thread ms per frame, then per-pass medians of the last 64.
     frames: async (n = 300) => {
-      const { device } = gpu()
+      gpu()
+      const clock = engine.clock.status
       engine.pause()
-      const out: { cpuMs: number, gpuMs: number }[] = []
+      engine.clock.pause()
+      const cpuMs: number[] = []
       for (let i = 0; i < n; i++) {
         const t0 = performance.now()
         engine.render()
-        const t1 = performance.now()
-        await device.queue.onSubmittedWorkDone()
-        out.push({ cpuMs: t1 - t0, gpuMs: performance.now() - t1 })
+        cpuMs.push(performance.now() - t0)
+        await engine.graph.flush()
       }
+      if (clock === 'running')
+        engine.clock.resume()
       engine.resume()
-      return out
+      return {
+        cpuMs,
+        profile: engine.graph.profile(),
+      }
     },
+    graph: () => engine.graph.dump(),
+    passes: {
+      toggle: (name: string) => engine.graph.toggle(name),
+    },
+    profile: () => engine.graph.profile(),
+    input: () => engine.input,
+    clock: {
+      pause: () => engine.clock.pause(),
+      resume: () => engine.clock.resume(),
+      reset: () => engine.clock.reset(),
+    },
+    step: (n = 1) => engine.step(n),
     gpu: {
       caps: async () => {
         const { caps, tier } = gpu()

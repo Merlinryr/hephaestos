@@ -1,18 +1,28 @@
-import { createEngine, createSmoke, isTier } from '@heph/engine'
+import type { Pass } from '@heph/engine'
+import { createBasicDraw, createBasicPost, createEngine, createLoad, createNoop, createSmokeBlit, createSmokeFill, isTier } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
-const MODULES = { smoke: createSmoke }
+const params = new URLSearchParams(location.search)
+
+// The app composes its frame (architecture §3b): any subset, in frame order.
+const PASSES = {
+  'smoke.fill': createSmokeFill,
+  'smoke.blit': createSmokeBlit,
+  'basic.draw': createBasicDraw,
+  'basic.post': createBasicPost,
+  'debug.load': () => createLoad(+(params.get('load') ?? 330)),
+  'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
+} satisfies Record<string, () => Pass | Pass[]>
 
 interface Scene {
   clear: [number, number, number, number]
-  modules?: (keyof typeof MODULES)[]
+  passes?: (keyof typeof PASSES)[]
 }
 
 // Architecture §1.
 const UNSUPPORTED = 'Hephaestos needs WebGPU: Chrome or Edge 113+ (Android 12+ from 121), Safari 26, or Firefox 141+ on Windows / 145+ on Apple-silicon macOS.'
 
 const scenes = import.meta.glob<Scene>('../scenes/*.json', { eager: true, import: 'default' })
-const params = new URLSearchParams(location.search)
 const name = params.get('scene') ?? 'clear'
 const scene = scenes[`../scenes/${name}.json`]
 const tier = params.get('tier')
@@ -28,7 +38,7 @@ else {
       : 'full',
     ...(isTier(tier) && { tier }),
     clear: scene.clear,
-    modules: (scene.modules ?? []).map(m => MODULES[m]()),
+    passes: (scene.passes ?? []).flatMap(p => PASSES[p]()),
     onStop: (status, reason) => status === 'error' && notice(reason === 'webgpu-unsupported'
       ? UNSUPPORTED
       : `Engine error: ${reason}`),

@@ -46,7 +46,7 @@ pub struct FrameUniforms {
     pub cam_pos: [f32; 3],
     pub time: f32,
     pub frame: u32,
-    pub _pad0: [u32; 1],
+    pub alpha: f32,
     pub jitter: [f32; 2],
     pub render_size: [f32; 2],
     pub output_size: [f32; 2],
@@ -62,6 +62,7 @@ const _: () = {
     assert!(core::mem::offset_of!(FrameUniforms, cam_pos) == 320);
     assert!(core::mem::offset_of!(FrameUniforms, time) == 332);
     assert!(core::mem::offset_of!(FrameUniforms, frame) == 336);
+    assert!(core::mem::offset_of!(FrameUniforms, alpha) == 340);
     assert!(core::mem::offset_of!(FrameUniforms, jitter) == 344);
     assert!(core::mem::offset_of!(FrameUniforms, render_size) == 352);
     assert!(core::mem::offset_of!(FrameUniforms, output_size) == 360);

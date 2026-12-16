@@ -11,6 +11,7 @@
     "check": "pnpm build:wasm && node tools/gen-layouts.mjs --check && tsc --noEmit && eslint . && vitest run --exclude '.claude/**' && cargo test -q",
     "test:gpu": "node tools/golden.mjs",
     "bench": "node tools/bench.mjs",
+    "bench:drs": "node tools/drs.mjs",
     "caps": "node tools/caps.mjs",
     "size": "node tools/size.mjs",
     "verify": "pnpm check && pnpm size && pnpm test:gpu"

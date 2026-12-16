@@ -1,0 +1,52 @@
+import type { Caps, Gpu } from '../gpu/device'
+
+/** `transient` lives within a frame and may share memory; `persistent` survives frames; `history` is persistent and double-buffered. */
+export type Lifetime = 'transient' | 'persistent' | 'history'
+
+export interface TextureDecl {
+  format: GPUTextureFormat
+  usage: GPUTextureUsageFlags
+  /** Of render size (default) or output size. */
+  scale?: 1 | 0.5 | 0.25
+  relative?: 'render' | 'output'
+  lifetime?: Lifetime
+}
+
+export interface BufferDecl {
+  size: number
+  usage: GPUBufferUsageFlags
+}
+
+export type ResourceDecl = TextureDecl | BufferDecl
+
+export type Size = readonly [number, number]
+
+export interface PassContext {
+  readonly gpu: Gpu
+  readonly caps: Caps
+  /** Group 0: FrameUniforms. */
+  readonly frame: GPUBindGroup
+  readonly renderSize: Size
+  readonly outputSize: Size
+  /** History resources: last frame's. `canvas` is the output texture. */
+  read: (name: string) => GPUTexture
+  /** History resources: this frame's. */
+  write: (name: string) => GPUTexture
+  buffer: (name: string) => GPUBuffer
+}
+
+export interface Pass {
+  name: string
+  kind: 'render' | 'compute'
+  reads: string[]
+  writes: string[]
+  /** Resources this pass introduces, by name. Any pass may read them. */
+  resources?: Record<string, ResourceDecl>
+  /** Device objects (pipelines, layouts): at use(), after device loss and on tier change. */
+  restore?: (gpu: Gpu) => Promise<void>
+  /** Resource-bound objects (bind groups): after every compile, resize or render-scale change. */
+  setup?: (ctx: PassContext) => void
+  record: (encoder: GPUCommandEncoder, ctx: PassContext) => void
+}
+
+export const CANVAS = 'canvas'
