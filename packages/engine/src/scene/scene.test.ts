@@ -82,6 +82,19 @@ describe('handles', () => {
     expect(s.get(b)).toBeDefined()
   })
 
+  it('undo of a spawn stales its handle, redo brings the same handle back', () => {
+    const s = new Scene()
+    const a = s.spawn()
+    s.undo()
+    expect(() => s.get(a)).toThrow(/stale/)
+    s.redo()
+    expect(s.get(a)).toBeDefined()
+    s.undo()
+    const b = s.spawn()
+    expect(b).not.toBe(a)
+    expect(() => s.get(a)).toThrow(/stale/)
+  })
+
   it('despawns children with their parent and grows past capacity', () => {
     const s = new Scene({ capacity: 2 })
     const root = s.spawn({ flags: 2 })
@@ -91,6 +104,7 @@ describe('handles', () => {
     s.despawn(kid)
     expect(s.query()).toEqual([root])
     expect(() => s.get(grandkid)).toThrow(/stale/)
+    expect(s.store.takeDirty()).toEqual([0, 3])
   })
 })
 
@@ -99,13 +113,13 @@ describe('hierarchy', () => {
     const r = rng(1)
     const s = new Scene()
     const live: number[] = []
-    for (let n = 0; n < 12_000; n++) {
+    for (let n = 0; n < 14_000; n++) {
       const op = r()
-      if (op < 0.1 && live.length) {
+      if (op < 0.03 && live.length) {
         s.despawn(live[Math.floor(r() * live.length)]!)
         live.splice(0, live.length, ...s.query())
       }
-      else if (op < 0.2 && live.length) {
+      else if (op < 0.13 && live.length) {
         s.setTransform(live[Math.floor(r() * live.length)]!, randomTransform(r))
       }
       else {
@@ -123,7 +137,7 @@ describe('hierarchy', () => {
         s.update()
     }
     s.update()
-    expect(live.length).toBeGreaterThan(5000)
+    expect(live.length).toBeGreaterThanOrEqual(10_000)
     for (const h of live) {
       const ref = reference(s, h)
       const w = s.store.world.subarray((h & 0xFFFFFF) * I, (h & 0xFFFFFF) * I + 12)

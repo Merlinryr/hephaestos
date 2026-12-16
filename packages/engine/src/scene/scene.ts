@@ -73,6 +73,7 @@ export class Scene {
     const s = this.store
     const doomed = new Set([root])
     const list = [root]
+    // shortcut: scans the order tail even for a leaf (O(n) per despawn); add child lists if mass despawns get slow.
     for (let k = s.orderPos[root]! + 1; k < s.orderLen; k++) {
       const i = s.order[k]!
       if (i !== NONE && s.parent[i] !== NONE && doomed.has(indexOf(s.parent[i]!))) {

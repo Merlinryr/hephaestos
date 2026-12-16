@@ -133,6 +133,7 @@ export class Store {
   /** Puts a slot back to a snapshot, moving it in or out of the free list and order when liveness changes. */
   restore(i: number, s: Uint32Array): void {
     const was = this.alive(i)
+    const liveGen = this.gen[i]!
     this.localU.set(s.subarray(0, T), i * T)
     this.worldU.set(s.subarray(T, T + I), i * I)
     this.parent[i] = s[T + I]!
@@ -144,6 +145,8 @@ export class Store {
       this.link(i)
     }
     else if (was && !now) {
+      // Like `kill`: the handle that was live must go stale, even when undoing a spawn.
+      this.gen[i] = liveGen + 1
       this.free.push(i)
       this.unlink(i)
     }
@@ -184,5 +187,8 @@ export class Store {
     this.gpuDirty = grow(this.gpuDirty, n)
     this.orderPos = grow(this.orderPos, n)
     this.capacity = n
+    // The GPU buffer is re-created at the new size, so every used slot uploads again.
+    this.gpuDirty.fill(1, 0, this.count)
+    ;[this.lo, this.hi] = [0, this.count - 1]
   }
 }
