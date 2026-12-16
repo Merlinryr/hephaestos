@@ -25,12 +25,12 @@ Lanes: `core` (R1–R6), `rust` (R7–R10). Runs in parallel with [M02](M02_GPU_
 Rust gets only jobs that measurably beat TS (BVH, cluster LOD, mesh processing, procgen). Moving anything else to Rust needs a benchmark in the Log.
 
 ## Verification (built right)
-- [ ] V1: Vitest: handle reuse bumps the generation; a stale handle is rejected; hierarchy update matches a reference implementation on 10k random nodes.
-- [ ] V2: Vitest: spawn 100k instances, update 1k, then the dirty ranges cover exactly those 1k.
-- [ ] V3: Vitest: undo 1,000 random edits, then redo them → tables equal the post-edit snapshot.
-- [ ] V4: `cargo test -p heph` plus a Vitest round trip: `procgen_bricks` with the same seed returns byte-identical output twice and across two workers.
+- [x] V1: Vitest: handle reuse bumps the generation; a stale handle is rejected; hierarchy update matches a reference implementation on 10k random nodes.
+- [x] V2: Vitest: spawn 100k instances, update 1k, then the dirty ranges cover exactly those 1k.
+- [x] V3: Vitest: undo 1,000 random edits, then redo them → tables equal the post-edit snapshot.
+- [x] V4: `cargo test -p heph` plus a Vitest round trip: `procgen_bricks` with the same seed returns byte-identical output twice and across two workers.
 - [ ] V5: Bench: hierarchy update of 100k instances with 1k dirty ≤ 0.5 ms; 1M flat instances full update ≤ 6 ms (Vitest bench, logged).
-- [ ] V6: `pnpm size` → wasm ≤ 60 KB gz without obvhs.
+- [x] V6: `pnpm size` → wasm ≤ 60 KB gz without obvhs.
 
 ## Validation (built the right thing)
 - [ ] VA1: Owner builds a small toy with the TS `Scene` API without touching Rust.
@@ -43,3 +43,4 @@ Rust gets only jobs that measurably beat TS (BVH, cluster LOD, mesh processing, 
 - 2026-12-16: V4 half done. `cargo test` and Vitest pass on two wasm instances. Two real workers were confirmed only by hand in Chrome (byte-identical across workers, input detached by transfer); Node has no `Worker` and no Vitest browser provider is installed, so the automated "across two workers" part is open.
 - 2026-12-16: V5 missed on dev (p50, `pnpm bench:cpu`): 100k with 1k dirty 0.93 ms vs 0.5; 1M flat full 32 ms vs 6. Dev `factor` is null, so the bench does not fail, but the gap is ~2× and ~5×. 1k dirty: the cost is the two O(all slots) scans (the `order` pass ~0.25 ms, the `takeDirty` byte scan ~0.1 ms) plus harness overhead, not the 1k composes; a dirty-list fast path would fix it. 1M flat: the TRS compose alone is 9–13 ms per 1M in plain Node here (~96 MB touched), so 6 ms needs either fewer full updates or a calibrated factor.
 - 2026-12-16: R10 spike, obvhs 0.4.0 (MIT OR Apache-2.0), `default-features = false` (no rayon), throwaway crate outside the workspace. Builds for wasm32 but traps at runtime: its builders call `std::time::Instant::now()` unconditionally. With `Instant` stubbed in a local copy: 172 KB, 52 KB gz (`-O3`; `-Oz` same), cold build 32 s, CWBVH `fast_build` of 100k triangles ≈ 145 ms single-thread (Node 26). For M09: yes only with that patch (fork or upstream PR gating the timers behind `timeit`), and it alone nearly fills the 60 KB wasm budget, so ship it as a separate wasm.
+- 2026-12-16 [lead] re-verification on a clean worktree: `pnpm check` (9 Vitest, 3 cargo) and `pnpm size` (wasm 6.92 KB gz) pass, so V1–V3 and V6 are ticked. V4: a scratch Playwright run in headless Chromium sent 3 `procgen_bricks` jobs to a 2-worker pool: byte-identical outputs, input detached by transfer. Ticked, but still no kept browser test. V5 still missed (p50 0.895 ms vs 0.5, 32.4 ms vs 6).
