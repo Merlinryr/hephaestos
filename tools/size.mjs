@@ -31,6 +31,11 @@ const rows = [
     60,
   ],
   [
+    'gpu',
+    kb(await bundle('../packages/engine/src/gpu/index.ts')),
+    12,
+  ],
+  [
     'engine debug (agent)',
     kb(await bundle('../packages/engine/src/core/agent.ts')),
     30,

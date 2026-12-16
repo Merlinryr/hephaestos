@@ -1,6 +1,6 @@
 # M02: GPU core
 
-**State:** Planned
+**State:** In progress
 **Goal:** One thin TS layer that gets a device on any WebGPU browser, picks a quality tier, creates resources, shaders and pipelines, and survives errors and device loss.
 
 ## Relations
@@ -11,26 +11,26 @@
 ## Requirements
 Lanes: `gpu` (all items). Runs in parallel with [M03](M03_RUST_CORE.md).
 
-- [ ] R1 [gpu]: `createGpu(canvas, opts)` requests the adapter (`powerPreference` from opts), then a device with only the optional features present: `timestamp-query`, `indirect-first-instance`, `shader-f16`, `float32-filterable`, `subgroups`, `rg11b10ufloat-renderable`. `--caps=min` requests none.
-- [ ] R2 [gpu]: `Caps` object frozen at startup: features set, limits used by the engine, `wgslLanguageFeatures`, adapter info (vendor, architecture). This is the single source every module reads; no module calls `adapter.features` itself.
-- [ ] R3 [gpu]: Tier resolution `'low' | 'mid' | 'high'` from caps plus a 30-frame startup microbenchmark (fill-rate + compute dispatch). An override comes from the URL `?tier=` or the `__heph` API. Tier is one value (D8).
-- [ ] R4 [gpu]: Canvas config: `getPreferredCanvasFormat()`, `alphaMode: 'opaque'`, DPR-aware size through `ResizeObserver` `devicePixelContentBoxSize`, capped by the tier's max output resolution.
-- [ ] R5 [gpu]: Resource helpers: `buffer(label, size, usage)`, `texture(label, desc)`, `sampler(key)` cached by descriptor key, and `upload(buffer, src, offset)` over `queue.writeBuffer`. Every resource requires a label.
-- [ ] R6 [gpu]: Growable GPU buffer (`GrowBuffer`) that doubles capacity, copies old content GPU-side, and bumps a `version` so dependent bind groups rebuild. Used later for instances and mesh arenas.
-- [ ] R7 [gpu]: Shader system. `.wgsl` files imported as strings through a Vite plugin. Preprocessor supports `#include "shared/x.wgsl"`, `#if NAME` / `#else` / `#endif`, and `#define`. Defines are built from `Caps` (`HAS_F16`, `HAS_SUBGROUPS`, `HAS_FIRST_INSTANCE`, `TIER_LOW|MID|HIGH`). Errors report original file and line.
-- [ ] R8 [gpu]: Pipeline cache keyed by (shader id, defines hash, target formats, state). Uses `createRenderPipelineAsync` / `createComputePipelineAsync`, explicit bind group layouts (no `'auto'`), and logs compile time per pipeline in dev.
-- [ ] R9 [gpu]: Errors. In dev, `pushErrorScope('validation')` around pipeline creation and once per frame. `device.onuncapturederror` routes to the engine log with the object label. `getCompilationInfo()` messages are mapped back to source lines.
-- [ ] R10 [gpu]: Device loss. `device.lost` sets status `'lost'`, then re-creates the device and calls each module's `restore()` hook. One retry, then status `'error'` with a user message.
-- [ ] R11 [gpu]: `shared/` WGSL includes: `layout.wgsl` (generated), `math.wgsl` (constants, quaternion rotate, octahedral normal encode/decode), `color.wgsl` (sRGB encode/decode, luminance), `hash.wgsl` (PCG u32 hash, blue-noise index helper). Load `shader-craft` for these.
-- [ ] R12 [gpu]: Capability probe: `pnpm caps` opens the playground and writes `bench/caps/<browser>-<adapter>.json` (features, limits, WGSL language features, timestamp resolution). It checks the unverified rows of architecture §1 and §6 on each device. Registers `__heph.gpu` (`caps()`, `loseDevice()`, `tier(name?)`).
+- [x] R1 [gpu]: `createGpu(canvas, opts)` requests the adapter (`powerPreference` from opts), then a device with only the optional features present: `timestamp-query`, `indirect-first-instance`, `shader-f16`, `float32-filterable`, `subgroups`, `rg11b10ufloat-renderable`. `--caps=min` requests none.
+- [x] R2 [gpu]: `Caps` object frozen at startup: features set, limits used by the engine, `wgslLanguageFeatures`, adapter info (vendor, architecture). This is the single source every module reads; no module calls `adapter.features` itself.
+- [x] R3 [gpu]: Tier resolution `'low' | 'mid' | 'high'` from caps plus a 30-frame startup microbenchmark (fill-rate + compute dispatch). An override comes from the URL `?tier=` or the `__heph` API. Tier is one value (D8).
+- [x] R4 [gpu]: Canvas config: `getPreferredCanvasFormat()`, `alphaMode: 'opaque'`, DPR-aware size through `ResizeObserver` `devicePixelContentBoxSize`, capped by the tier's max output resolution.
+- [x] R5 [gpu]: Resource helpers: `buffer(label, size, usage)`, `texture(label, desc)`, `sampler(key)` cached by descriptor key, and `upload(buffer, src, offset)` over `queue.writeBuffer`. Every resource requires a label.
+- [x] R6 [gpu]: Growable GPU buffer (`GrowBuffer`) that doubles capacity, copies old content GPU-side, and bumps a `version` so dependent bind groups rebuild. Used later for instances and mesh arenas.
+- [x] R7 [gpu]: Shader system. `.wgsl` files imported as strings through a Vite plugin. Preprocessor supports `#include "shared/x.wgsl"`, `#if NAME` / `#else` / `#endif`, and `#define`. Defines are built from `Caps` (`HAS_F16`, `HAS_SUBGROUPS`, `HAS_FIRST_INSTANCE`, `TIER_LOW|MID|HIGH`). Errors report original file and line.
+- [x] R8 [gpu]: Pipeline cache keyed by (shader id, defines hash, target formats, state). Uses `createRenderPipelineAsync` / `createComputePipelineAsync`, explicit bind group layouts (no `'auto'`), and logs compile time per pipeline in dev.
+- [x] R9 [gpu]: Errors. In dev, `pushErrorScope('validation')` around pipeline creation and once per frame. `device.onuncapturederror` routes to the engine log with the object label. `getCompilationInfo()` messages are mapped back to source lines.
+- [x] R10 [gpu]: Device loss. `device.lost` sets status `'lost'`, then re-creates the device and calls each module's `restore()` hook. One retry, then status `'error'` with a user message.
+- [x] R11 [gpu]: `shared/` WGSL includes: `layout.wgsl` (generated), `math.wgsl` (constants, quaternion rotate, octahedral normal encode/decode), `color.wgsl` (sRGB encode/decode, luminance), `hash.wgsl` (PCG u32 hash, blue-noise index helper). Load `shader-craft` for these.
+- [x] R12 [gpu]: Capability probe: `pnpm caps` opens the playground and writes `bench/caps/<browser>-<adapter>.json` (features, limits, WGSL language features, timestamp resolution). It checks the unverified rows of architecture §1 and §6 on each device. Registers `__heph.gpu` (`caps()`, `loseDevice()`, `tier(name?)`).
 
 ## Verification (built right)
-- [ ] V1: `pnpm check` → Vitest covers the preprocessor (include, nested if, line mapping) and the sampler cache key.
-- [ ] V2: `pnpm test:gpu` and `pnpm test:gpu --caps=min` both pass the `gpu-smoke` scene (one compute pass writes a gradient, one render pass blits it). Golden matches.
-- [ ] V3: A test shader with a syntax error at `shared/math.wgsl:12` → the error message names `shared/math.wgsl:12`.
-- [ ] V4: `__heph.gpu.loseDevice()` (calls `device.destroy()`) → status goes `'lost'` then `'running'` within 2 s, and the smoke golden still passes after recovery.
-- [ ] V5: `__heph.gpu.caps()` lists features and tier. `?tier=low` forces `low`.
-- [ ] V6: `pnpm size` → `gpu/` adds ≤ 12 KB gz.
+- [x] V1: `pnpm check` → Vitest covers the preprocessor (include, nested if, line mapping) and the sampler cache key.
+- [x] V2: `pnpm test:gpu` and `pnpm test:gpu --caps=min` both pass the `gpu-smoke` scene (one compute pass writes a gradient, one render pass blits it). Golden matches.
+- [x] V3: A test shader with a syntax error at `shared/math.wgsl:12` → the error message names `shared/math.wgsl:12`.
+- [x] V4: `__heph.gpu.loseDevice()` (calls `device.destroy()`) → status goes `'lost'` then `'running'` within 2 s, and the smoke golden still passes after recovery.
+- [x] V5: `__heph.gpu.caps()` lists features and tier. `?tier=low` forces `low`.
+- [x] V6: `pnpm size` → `gpu/` adds ≤ 12 KB gz.
 
 ## Validation (built the right thing)
 - [ ] VA1: Owner opens the playground on Chrome desktop, Safari 26 and one Android phone. Each shows the smoke scene and a tier that matches the device class.
@@ -38,3 +38,12 @@ Lanes: `gpu` (all items). Runs in parallel with [M03](M03_RUST_CORE.md).
 
 ## Log
 - 2026-12-16: Record created.
+- 2026-12-16 [lead+gpu, branch `feat/m2-gpu-core`]: R1–R12 built. `pnpm check` exit 0 (Vitest: preprocessor include/nested if/line map, sampler key, canvas fit). `pnpm test:gpu` and `--caps=min` exit 0: `clear` and `gpu-smoke` mad 0.000%. `gpu-smoke` golden created with `--update` and checked by eye: an octahedral normal gradient, the same on SwiftShader and the real adapter. V3: `return v + * t;` on `shared/math.wgsl:12` gives status `error` and `shared/math.wgsl:12: error: …`. V4: `--lose` passes for both caps modes; on the real adapter `lost` → `running` takes 87 ms and the tier is kept. V5: `caps()` lists 7 features and the tier; `?tier=low` gives `low`; `tier('nope')` throws. V6: gpu 5.65 KB gz (≤ 12), core 8.12, agent 3.31. GrowBuffer was checked in the browser: 8 → 32 B, version 1, content copied GPU-side.
+- 2026-12-16 [lead] notes:
+  - R7: Vite's built-in `import.meta.glob(…, { query: '?raw' })` loads the `.wgsl` files, so no custom plugin was needed. It works the same in dev, Vitest and `pnpm size`. Shader ids are paths under `shaders/`, such as `debug/smoke.wgsl`. `#include` pulls each file in only once.
+  - R3: tier is `low` on a fallback adapter (SwiftShader, no benchmark) or on mobile (§5). Otherwise a warm-up frame runs, then 30 frames in one submit. This machine (nvidia/lovelace) measures 1.3 ms/frame and gets `high`. The thresholds (high < 3 ms, mid < 10 ms) are a `shortcut:` for M14. The first version timed each frame with `onSubmittedWorkDone` and gave `low` on this GPU because of queue latency.
+  - R10: `EngineModule { restore(gpu), encode(encoder, view) }`. `restore` runs at boot, after a device loss (new adapter and device, context reconfigured, caches keyed per device) and on `tier(name)`.
+  - R12: `pnpm caps` wrote `bench/caps/chromium-nvidia-lovelace.json`. Timestamp step is 1024 ns (GCD of gaps between passes ~1 ms apart). `chromium-experimental-multi-draw-indirect` shows up because the run uses `--enable-unsafe-webgpu`. Safari and Android: run `await __heph.gpu.caps()` in the console (VA1).
+  - Smoke module lives in `debug/smoke.ts`, built on the public `gpu/` surface only (rehearses VA2).
+  - Vitest also picks up tests in `.claude/worktrees/*` (the M03 worktree) because there is no Vitest config. Lead to add an exclude.
+  - Open: VA1 (owner, three devices), VA2 (M06 lane agent).

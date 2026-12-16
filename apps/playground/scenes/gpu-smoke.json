@@ -1,0 +1,5 @@
+{
+  "clear": [0, 0, 0, 1],
+  "modules": ["smoke"],
+  "golden": {}
+}

@@ -1,5 +1,8 @@
 // Dev-only agent API on globalThis.__heph. Lanes add namespaces with registerAgentApi from their own folders.
+import type { Gpu } from '../gpu/device'
 import type { Engine } from './engine'
+import { timestampResolution } from '../gpu/probe'
+import { isTier, TIERS } from '../gpu/tier'
 import { logs } from './log'
 
 type Fns = Record<string, (...args: never[]) => unknown>
@@ -19,6 +22,11 @@ export function registerAgentApi(namespace: string, fns: Fns): void {
 }
 
 export function installAgentApi(engine: Engine): void {
+  const gpu = (): Gpu => {
+    if (!engine.gpu || engine.status === 'lost' || engine.status === 'error')
+      throw new Error(`engine is ${engine.status}`)
+    return engine.gpu
+  }
   Object.assign(api, {
     state: () => ({ status: engine.status, version: engine.version }),
     // Renders in the same task as toDataURL, or the WebGPU canvas reads back blank.
@@ -33,9 +41,7 @@ export function installAgentApi(engine: Engine): void {
     ],
     // shortcut: gpuMs is submit→onSubmittedWorkDone, replace with timestamp queries in M04.
     frames: async (n = 300) => {
-      const { device } = engine
-      if (!device)
-        throw new Error(`engine is ${engine.status}`)
+      const { device } = gpu()
       engine.pause()
       const out: { cpuMs: number, gpuMs: number }[] = []
       for (let i = 0; i < n; i++) {
@@ -47,6 +53,32 @@ export function installAgentApi(engine: Engine): void {
       }
       engine.resume()
       return out
+    },
+    gpu: {
+      caps: async () => {
+        const { caps, tier } = gpu()
+        return {
+          ...caps,
+          features: [...caps.features],
+          wgsl: [...caps.wgsl],
+          tier,
+          timestampNs: await timestampResolution(gpu()),
+        }
+      },
+      // Resolves once the engine has seen the loss (status 'lost'); it then restores to 'running'.
+      loseDevice: async () => {
+        const { device } = gpu()
+        device.destroy()
+        await device.lost
+      },
+      tier: async (name?: string) => {
+        if (name !== undefined) {
+          if (!isTier(name))
+            throw new Error(`unknown tier ${name}, expected ${TIERS.join(' | ')}`)
+          await engine.setTier(name)
+        }
+        return gpu().tier
+      },
     },
   })
   globalThis.__heph = api

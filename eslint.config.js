@@ -8,7 +8,7 @@ export default antfu(
       '.claude',
       'crates',
       'tests/golden/out',
-      'bench/*.json',
+      'bench/**/*.json',
     ],
   },
   {

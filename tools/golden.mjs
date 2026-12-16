@@ -1,9 +1,10 @@
-// pnpm test:gpu [scene…] [--caps=min] [--update]. Renders every scene with a `golden` field on SwiftShader and diffs it.
+// pnpm test:gpu [scene…] [--caps=min] [--lose] [--update]. --lose destroys the device first and expects recovery within 2 s. Renders every scene with a `golden` field on SwiftShader and diffs it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { launch } from './browser.mjs'
 
 const args = process.argv.slice(2)
 const update = args.includes('--update')
+const lose = args.includes('--lose')
 const caps = args.find(a => a.startsWith('--caps='))?.slice(7) ?? 'full'
 const only = args.filter(a => !a.startsWith('--'))
 const scenesDir = new URL('../apps/playground/scenes/', import.meta.url)
@@ -73,6 +74,10 @@ for (const s of scenes) {
     failed = true
     continue
   }
+  if (lose) {
+    await page.evaluate(() => __heph.gpu.loseDevice())
+    await page.waitForFunction(() => __heph.state().status === 'running', null, { timeout: 2000 })
+  }
   const shot = await page.evaluate(() => __heph.capture())
   writeFileSync(new URL(`${s.name}.png`, outDir), png(shot))
   if (update) {
@@ -94,7 +99,7 @@ for (const s of scenes) {
     writeFileSync(new URL(`${s.name}.diff.png`, outDir), png(r.diff))
   const ok = r.mad <= tol.mad && r.off <= tol.off
   failed ||= !ok
-  console.log(`${ok ? '✓' : '✗'} ${s.name} [caps=${caps}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)
+  console.log(`${ok ? '✓' : '✗'} ${s.name} [caps=${caps}${lose ? ', lost' : ''}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)
 }
 if (b.errors.length) {
   console.error(`✗ console errors:\n  ${b.errors.join('\n  ')}`)
