@@ -32,12 +32,16 @@ struct FrameUniforms {
   outputSize: vec2f,
 }
 
-// size 16, align 4
+// size 96, align 16
 struct MeshGpu {
+  sphere: vec4f,
+  aabbMin: vec3f,
   baseVertex: u32,
+  aabbMax: vec3f,
   vertexCount: u32,
-  firstIndex: u32,
-  indexCount: u32,
+  firstIndex: vec4u,
+  indexCount: vec4u,
+  lodSize: vec4f,
 }
 
 // size 8, align 4

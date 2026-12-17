@@ -196,28 +196,56 @@ export function writeFrameUniforms(dv: DataView, v: FrameUniforms, at = 0): void
 }
 
 export interface MeshGpu {
+  sphere: [number, number, number, number]
+  aabbMin: [number, number, number]
   baseVertex: number
+  aabbMax: [number, number, number]
   vertexCount: number
-  firstIndex: number
-  indexCount: number
+  firstIndex: [number, number, number, number]
+  indexCount: [number, number, number, number]
+  lodSize: [number, number, number, number]
 }
 
-export const MeshGpuLayout = { size: 16, align: 4, offsets: { baseVertex: 0, vertexCount: 4, firstIndex: 8, indexCount: 12 } } as const
+export const MeshGpuLayout = { size: 96, align: 16, offsets: { sphere: 0, aabbMin: 16, baseVertex: 28, aabbMax: 32, vertexCount: 44, firstIndex: 48, indexCount: 64, lodSize: 80 } } as const
 
 export function readMeshGpu(dv: DataView, at = 0): MeshGpu {
   return {
-    baseVertex: dv.getUint32(at + 0, true),
-    vertexCount: dv.getUint32(at + 4, true),
-    firstIndex: dv.getUint32(at + 8, true),
-    indexCount: dv.getUint32(at + 12, true),
+    sphere: [dv.getFloat32(at + 0, true), dv.getFloat32(at + 4, true), dv.getFloat32(at + 8, true), dv.getFloat32(at + 12, true)],
+    aabbMin: [dv.getFloat32(at + 16, true), dv.getFloat32(at + 20, true), dv.getFloat32(at + 24, true)],
+    baseVertex: dv.getUint32(at + 28, true),
+    aabbMax: [dv.getFloat32(at + 32, true), dv.getFloat32(at + 36, true), dv.getFloat32(at + 40, true)],
+    vertexCount: dv.getUint32(at + 44, true),
+    firstIndex: [dv.getUint32(at + 48, true), dv.getUint32(at + 52, true), dv.getUint32(at + 56, true), dv.getUint32(at + 60, true)],
+    indexCount: [dv.getUint32(at + 64, true), dv.getUint32(at + 68, true), dv.getUint32(at + 72, true), dv.getUint32(at + 76, true)],
+    lodSize: [dv.getFloat32(at + 80, true), dv.getFloat32(at + 84, true), dv.getFloat32(at + 88, true), dv.getFloat32(at + 92, true)],
   }
 }
 
 export function writeMeshGpu(dv: DataView, v: MeshGpu, at = 0): void {
-  dv.setUint32(at + 0, v.baseVertex, true)
-  dv.setUint32(at + 4, v.vertexCount, true)
-  dv.setUint32(at + 8, v.firstIndex, true)
-  dv.setUint32(at + 12, v.indexCount, true)
+  dv.setFloat32(at + 0, v.sphere[0], true)
+  dv.setFloat32(at + 4, v.sphere[1], true)
+  dv.setFloat32(at + 8, v.sphere[2], true)
+  dv.setFloat32(at + 12, v.sphere[3], true)
+  dv.setFloat32(at + 16, v.aabbMin[0], true)
+  dv.setFloat32(at + 20, v.aabbMin[1], true)
+  dv.setFloat32(at + 24, v.aabbMin[2], true)
+  dv.setUint32(at + 28, v.baseVertex, true)
+  dv.setFloat32(at + 32, v.aabbMax[0], true)
+  dv.setFloat32(at + 36, v.aabbMax[1], true)
+  dv.setFloat32(at + 40, v.aabbMax[2], true)
+  dv.setUint32(at + 44, v.vertexCount, true)
+  dv.setUint32(at + 48, v.firstIndex[0], true)
+  dv.setUint32(at + 52, v.firstIndex[1], true)
+  dv.setUint32(at + 56, v.firstIndex[2], true)
+  dv.setUint32(at + 60, v.firstIndex[3], true)
+  dv.setUint32(at + 64, v.indexCount[0], true)
+  dv.setUint32(at + 68, v.indexCount[1], true)
+  dv.setUint32(at + 72, v.indexCount[2], true)
+  dv.setUint32(at + 76, v.indexCount[3], true)
+  dv.setFloat32(at + 80, v.lodSize[0], true)
+  dv.setFloat32(at + 84, v.lodSize[1], true)
+  dv.setFloat32(at + 88, v.lodSize[2], true)
+  dv.setFloat32(at + 92, v.lodSize[3], true)
 }
 
 export interface BricksIn {

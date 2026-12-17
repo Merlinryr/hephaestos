@@ -68,21 +68,29 @@ const _: () = {
     assert!(core::mem::offset_of!(FrameUniforms, output_size) == 360);
 };
 
-#[repr(C, align(4))]
+#[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MeshGpu {
+    pub sphere: [f32; 4],
+    pub aabb_min: [f32; 3],
     pub base_vertex: u32,
+    pub aabb_max: [f32; 3],
     pub vertex_count: u32,
-    pub first_index: u32,
-    pub index_count: u32,
+    pub first_index: [u32; 4],
+    pub index_count: [u32; 4],
+    pub lod_size: [f32; 4],
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<MeshGpu>() == 16);
-    assert!(core::mem::offset_of!(MeshGpu, base_vertex) == 0);
-    assert!(core::mem::offset_of!(MeshGpu, vertex_count) == 4);
-    assert!(core::mem::offset_of!(MeshGpu, first_index) == 8);
-    assert!(core::mem::offset_of!(MeshGpu, index_count) == 12);
+    assert!(core::mem::size_of::<MeshGpu>() == 96);
+    assert!(core::mem::offset_of!(MeshGpu, sphere) == 0);
+    assert!(core::mem::offset_of!(MeshGpu, aabb_min) == 16);
+    assert!(core::mem::offset_of!(MeshGpu, base_vertex) == 28);
+    assert!(core::mem::offset_of!(MeshGpu, aabb_max) == 32);
+    assert!(core::mem::offset_of!(MeshGpu, vertex_count) == 44);
+    assert!(core::mem::offset_of!(MeshGpu, first_index) == 48);
+    assert!(core::mem::offset_of!(MeshGpu, index_count) == 64);
+    assert!(core::mem::offset_of!(MeshGpu, lod_size) == 80);
 };
 
 #[repr(C, align(4))]

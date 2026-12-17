@@ -18,7 +18,7 @@ struct Varyings {
   let inst = instances[i];
   let m = meshes[min(inst.mesh, arrayLength(&meshes) - 1u)];
   // Only the instance's LOD 0 triangles. Index ranges start on a triangle, so v % 3 is still the corner.
-  if (inst.flags & 1u) == 0u || inst.mesh >= arrayLength(&meshes) || v - m.firstIndex >= m.indexCount {
+  if (inst.flags & 1u) == 0u || inst.mesh >= arrayLength(&meshes) || v - m.firstIndex.x >= m.indexCount.x {
     return Varyings(vec4f(0.0, 0.0, -1.0, 1.0), vec3f(0.0));
   }
   let k = (indices[v] + m.baseVertex) * 5u;
