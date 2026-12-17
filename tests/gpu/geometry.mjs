@@ -1,4 +1,4 @@
-// pnpm test:geo: M06 R4–R6, R9, R12, V2, V3 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
+// pnpm test:geo: M06 R4–R6, R9, R12, R13, V2, V3 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
 // SwiftShader grants 4 storage textures either way; a real GPU usually grants 8, which takes the 5-levels-per-dispatch path.
 import { launch } from '../../tools/browser.mjs'
 
@@ -372,6 +372,31 @@ for (const [flags, caps, run] of [
     })
     await sameDepth(p, `[${run}] ${scene}: turned 180° and back, no popping`)
     await p.close()
+
+    // R13: two extra views (the camera, and the camera turned around), frustum-culled in one dispatch and drawn into one
+    // layer each: each layer equals the solids' depth seen from that camera.
+    const v = await b.open({ scene, caps, passes: 'debug.solids-ref,geometry.cull,geometry.views-test,debug.deferred,basic.post' }, { width: 301, height: 173 })
+    const views = await v.evaluate(async () => {
+      __heph.clock.reset()
+      __heph.step(2)
+      const same = (a, b) => a.values.reduce((m, x, i) => Math.max(m, Math.abs(x - b.values[i])), 0)
+      const front = same(await __heph.read('views.depth', 0, 0), await __heph.read('solids.depth'))
+      // Read layer 1 before turning: each read renders a frame from the current camera.
+      const back = await __heph.read('views.depth', 0, 1)
+      const c = __heph.camera.get()
+      __heph.camera.set({
+        target: c.target.map((t, i) => 2 * c.position[i] - t),
+      })
+      const turned = await __heph.read('solids.depth')
+      const covered = back.values.filter(x => x > 0).length
+      return {
+        front,
+        back: same(back, turned),
+        covered,
+      }
+    })
+    check(!views.front && !views.back && views.covered > 0, `[${run}] ${scene}: two extra views equal the solids' depth from each camera`, `max diff ${views.front}, ${views.back}; ${views.covered} texels behind`)
+    await v.close()
   }
 
   if (b.errors.length)

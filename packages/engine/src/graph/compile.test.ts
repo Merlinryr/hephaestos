@@ -145,6 +145,23 @@ describe('graph compile', () => {
     expect(bytes[0]).toBe(4 * (256 * 128 + 128 * 64 + 64 * 32 + 32 * 16 + 16 * 8 + 8 * 4 + 4 * 2 + 2 * 1 + 1))
   })
 
+  it('sizes a fixed-size array texture and counts every layer', () => {
+    const maps: TextureDecl = {
+      format: 'depth32float',
+      usage: 0x10,
+      size: [512, 512],
+      layers: 4,
+    }
+    expect(textureSize(maps, [301, 173], [1, 1])).toEqual([512, 512])
+    const { bytes } = allocate(compile([
+      pass('s', [], ['canvas', 'maps'], { maps }),
+    ]), [301, 173], [1, 1], {
+      texture: () => 0,
+      buffer: () => 0,
+    })
+    expect(bytes[0]).toBe(4 * 512 * 512 * 4)
+  })
+
   it('fails with the cycle path', () => {
     const decls = {
       a: tex(),

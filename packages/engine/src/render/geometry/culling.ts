@@ -8,15 +8,15 @@ import { buffer, GrowBuffer } from '../../gpu/resources'
 import { frameLayout } from '../../graph/graph'
 import { MAX_LODS, VERTEX_LAYOUT } from './arena'
 
-const ARGS_BYTES = 20
-const SLOT_BYTES = 8
-const WORKGROUP = 64
+export const ARGS_BYTES = 20
+export const SLOT_BYTES = 8
+export const WORKGROUP = 64
 /** A tile of 16 × 16 halves 4 times. */
 const MAX_LEVELS = 5
 const TARGET = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
 const GBUFFER_NAMES = Object.keys(GBUFFER).map(k => `gbuffer.${k}`)
 
-function storage(binding: number, visibility: GPUShaderStageFlags, type: GPUBufferBindingType = 'read-only-storage'): GPUBindGroupLayoutEntry {
+export function storage(binding: number, visibility: GPUShaderStageFlags, type: GPUBufferBindingType = 'read-only-storage'): GPUBindGroupLayoutEntry {
   return {
     binding,
     visibility,
@@ -49,7 +49,7 @@ export interface CullingLists {
 let lists: CullingLists | undefined
 export const cullingLists = (): CullingLists | undefined => lists
 
-const alignUp = (n: number, a: number) => Math.ceil(n / a) * a
+export const alignUp = (n: number, a: number) => Math.ceil(n / a) * a
 
 /**
  * M06 R4/R5, two-pass occlusion culling, as three graph passes. Both draws write the R12 G-buffer and the scene `depth`.

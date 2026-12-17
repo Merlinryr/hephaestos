@@ -1,6 +1,6 @@
-import type { Camera, EntityJson, Pass, WallDesc } from '@heph/engine'
+import type { Camera, EntityJson, FrameUniforms, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { brickMeshes, createEngine, createGeometryCulling, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import { brickMeshes, cameraUniforms, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -21,6 +21,8 @@ const name = params.get('scene') ?? 'clear'
 const file = await scenes[`../scenes/${name}.json`]?.()
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
+// The engine's camera once it exists (test passes read it while recording).
+let camera = defaultCamera
 // The debug module is its own lazy chunk: production engine code never contains it (M05 V6).
 const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGbufferView, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, addPrimitives } = await import('@heph/engine/debug')
 
@@ -45,6 +47,42 @@ const PASSES = {
   'debug.solids': () => createDebugSolids(world, file?.sun),
   'geometry.cull': () => createGeometryCulling(world),
   'debug.deferred': () => createGbufferView('lit', file?.sun),
+  // Tests (M06 R13): two extra views, the camera and the camera turned around, culled and drawn at render size.
+  'geometry.views-test': (): Pass[] => [
+    {
+      name: 'test.views',
+      kind: 'compute',
+      reads: [],
+      writes: ['test.views'],
+      resources: {
+        'test.views': { size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST },
+      },
+      record(_, ctx) {
+        const c = camera()
+        const back = resolveCamera({
+          ...c,
+          target: c.target.map((t, i) => 2 * c.position[i]! - t) as Camera['target'],
+        })
+        const [w, h] = ctx.renderSize
+        const m = [c, back].flatMap((v) => {
+          const u = {} as FrameUniforms
+          cameraUniforms(v, w / h, u)
+          return [...u.viewProj]
+        })
+        ctx.gpu.device.queue.writeBuffer(ctx.buffer('test.views'), 0, Float32Array.from(m))
+      },
+    },
+    {
+      ...createGeometryViews(world, {
+        name: 'geometry.views',
+        views: 'test.views',
+        count: 2,
+        depth: 'views.depth',
+        size: [301, 173],
+      }),
+      keep: true,
+    },
+  ],
   // Tests: the solids' depth beside the geometry's, as an exact reference (M06). Kept: nothing reads it.
   'debug.solids-ref': () => ({
     ...createDebugSolids(world, file?.sun, 'lit', undefined, 'solids.depth'),
@@ -107,6 +145,7 @@ else {
       ? UNSUPPORTED
       : `Engine error: ${reason}`),
   })
+  camera = () => engine.camera
   if (import.meta.env.DEV) {
     const agent = await import('@heph/engine/agent')
     agent.installAgentApi(engine)

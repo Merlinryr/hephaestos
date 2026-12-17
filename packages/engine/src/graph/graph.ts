@@ -70,7 +70,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
     pool?.slots.flat().forEach(o => o.destroy())
     const p = pool = allocate(plan, render, output, {
       texture: (name, d, size) => texture(gpu, name, {
-        size: [...size],
+        size: [...size, d.layers ?? 1],
         mipLevelCount: mipCount(d, size),
         format: d.format,
         // Dev: any graph texture can be captured (__heph.capture).

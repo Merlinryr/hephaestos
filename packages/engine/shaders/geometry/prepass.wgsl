@@ -18,6 +18,11 @@ struct Slot {
 #else
 @group(3) @binding(0) var<uniform> slot: u32;
 #endif
+#if VIEW
+// R13: depth only, from one of the extra views (its index per render pass, as a dynamic offset).
+@group(2) @binding(0) var<storage, read> views: array<mat4x4f>;
+@group(2) @binding(1) var<uniform> view: u32;
+#endif
 
 struct Varyings {
   @builtin(position) pos: vec4f,
@@ -40,7 +45,11 @@ struct GBuffer {
   let inst = instances[ids[slots[slot].base + i]];
 #endif
   let world = vec4f(vec4f(pos, 1.0) * inst.model, 1.0);
+#if VIEW
+  let clip = views[view] * world;
+#else
   let clip = frame.viewProj * world;
+#endif
   // shortcut: instances have no previous model, so velocity is camera motion only; moving instances need one (M07 R5).
   return Varyings(clip, vec4f(octDecode(normal), 0.0) * inst.model, inst.material, clip, frame.prevViewProj * world);
 }

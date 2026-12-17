@@ -35,6 +35,8 @@ struct Args {
 @group(1) @binding(5) var<storage, read_write> args: array<Args>;
 @group(1) @binding(6) var<storage, read_write> ids: array<u32>;
 @group(1) @binding(7) var<storage, read_write> counters: array<atomic<u32>, 4>;
+// R13 only: one view-projection per extra view. `rank` then holds one row of instance slots per view.
+@group(1) @binding(8) var<storage, read> views: array<mat4x4f>;
 @group(2) @binding(0) var hzb: texture_2d<f32>;
 
 var<workgroup> keys: array<u32, 64>;
@@ -91,7 +93,8 @@ fn count(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_inde
 }
 
 // Frustum and HZB test of a live instance against this frame's pass 1 depth: its LOD + 1, 0 outside the frustum, OCCLUDED behind the HZB.
-fn test(i: u32) -> u32 {
+// The main camera's LOD of a live instance (R13 views use it too, so casters match what is drawn).
+fn lodOf(i: u32) -> u32 {
   let inst = instances[i];
   let m = meshes[inst.mesh];
   let model = inst.model;
@@ -101,7 +104,18 @@ fn test(i: u32) -> u32 {
   let r = m.sphere.w * sqrt(max(dot(c0, c0), max(dot(c1, c1), dot(c2, c2))));
   // Projected diameter over viewport height; distance, not view depth, so turning the camera keeps the LOD.
   let size = r * frame.proj[1][1] / distance(vec4f(m.sphere.xyz, 1.0) * model, frame.camPos);
-  let lod = min(dot(vec4u(vec4f(size) < m.lodSize), vec4u(1u)), MAX_LODS - 1u);
+  return min(dot(vec4u(vec4f(size) < m.lodSize), vec4u(1u)), MAX_LODS - 1u);
+}
+
+fn corner(m: MeshGpu, k: u32) -> vec3f {
+  return select(m.aabbMin, m.aabbMax, vec3<bool>((k & 1u) != 0u, (k & 2u) != 0u, (k & 4u) != 0u));
+}
+
+fn test(i: u32) -> u32 {
+  let inst = instances[i];
+  let m = meshes[inst.mesh];
+  let model = inst.model;
+  let lod = lodOf(i);
 
   // AABB corners in clip space. Reverse-Z, infinite far: z = near, so z > w is behind the near plane.
   var outside = 31u;
@@ -110,8 +124,7 @@ fn test(i: u32) -> u32 {
   var hi = vec2f(-1e30);
   var depth = 0.0;
   for (var k = 0u; k < 8u; k++) {
-    let p = select(m.aabbMin, m.aabbMax, vec3<bool>((k & 1u) != 0u, (k & 2u) != 0u, (k & 4u) != 0u));
-    let c = frame.viewProj * vec4f(vec4f(p, 1.0) * model, 1.0);
+    let c = frame.viewProj * vec4f(vec4f(corner(m, k), 1.0) * model, 1.0);
     outside &= select(0u, 1u, c.x < -c.w) | select(0u, 2u, c.x > c.w) | select(0u, 4u, c.y < -c.w) | select(0u, 8u, c.y > c.w) | select(0u, 16u, c.z > c.w);
     if c.z >= c.w {
       crosses = true;
@@ -183,7 +196,8 @@ fn scan() {
   var base = 0u;
   for (var s = 0u; s < arrayLength(&args); s++) {
     let n = atomicLoad(&slots[s].count);
-    let m = meshes[s / MAX_LODS];
+    // Views repeat the (mesh, LOD) slots once per view.
+    let m = meshes[s % (arrayLength(&meshes) * MAX_LODS) / MAX_LODS];
     let lod = s % MAX_LODS;
     slots[s].base = base;
 #if HAS_FIRST_INSTANCE
@@ -202,5 +216,56 @@ fn scatter(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
   if i < arrayLength(&rank) && rank[i] != NONE {
     ids[slots[slotOf(i)].base + rank[i]] = i;
+  }
+}
+
+// R13: inside the view's side planes. Near and far are left to the view's projection (shadow casters behind it still cast).
+fn inView(i: u32, vp: mat4x4f) -> bool {
+  let inst = instances[i];
+  let m = meshes[inst.mesh];
+  var outside = 15u;
+  for (var k = 0u; k < 8u; k++) {
+    let c = vp * vec4f(vec4f(corner(m, k), 1.0) * inst.model, 1.0);
+    outside &= select(0u, 1u, c.x < -c.w) | select(0u, 2u, c.x > c.w) | select(0u, 4u, c.y < -c.w) | select(0u, 8u, c.y > c.w);
+  }
+  return outside == 0u;
+}
+
+// R13: every live instance against every extra view, frustum only, listed per (view, mesh, LOD) slot.
+@compute @workgroup_size(64)
+fn cullViews(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
+  let i = g.x;
+  let live = i < arrayLength(&instances) && alive(i);
+  let n = arrayLength(&meshes) * MAX_LODS;
+  let cap = arrayLength(&rank) / arrayLength(&views);
+  var base = NONE;
+  if live {
+    base = instances[i].mesh * MAX_LODS + lodOf(i);
+  }
+  for (var v = 0u; v < arrayLength(&views); v++) {
+    var slot = NONE;
+    if live && inView(i, views[v]) {
+      slot = v * n + base;
+    }
+    let r = append(l, slot);
+    if i < cap {
+      rank[v * cap + i] = r;
+    }
+  }
+}
+
+@compute @workgroup_size(64)
+fn scatterViews(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  let n = arrayLength(&meshes) * MAX_LODS;
+  let cap = arrayLength(&rank) / arrayLength(&views);
+  if i >= cap || i >= arrayLength(&instances) {
+    return;
+  }
+  for (var v = 0u; v < arrayLength(&views); v++) {
+    let r = rank[v * cap + i];
+    if r != NONE {
+      ids[slots[v * n + instances[i].mesh * MAX_LODS + lodOf(i)].base + r] = i;
+    }
   }
 }

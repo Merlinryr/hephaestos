@@ -83,7 +83,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     }
 
     // One frame with an extra pass that reads the texture last (so no alias reuses it) and copies it out.
-    const grab = async (name: string, mip = 0): Promise<Pixels> => {
+    const grab = async (name: string, mip = 0, layer = 0): Promise<Pixels> => {
       let read: (() => Promise<Pixels>) | undefined
       const running = engine.status === 'running'
       engine.pause()
@@ -95,7 +95,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
             reads: [name],
             writes: [CANVAS],
             record: (encoder, ctx) => {
-              read = copyTexture(ctx.gpu, encoder, ctx.read(name), mip)
+              read = copyTexture(ctx.gpu, encoder, ctx.read(name), mip, [0, 0, layer])
             },
           },
         ]))
@@ -188,9 +188,9 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       ? selection
       : NONE)
     registerCapture(async name => toPng(await grab(name)))
-    // Raw texel channels of one mip (depth, HZB, G-buffer), for exact checks.
-    registerAgentApi('read', async (name: string, mip = 0) => {
-      const px = await grab(name, mip)
+    // Raw texel channels of one mip and array layer (depth, HZB, G-buffer, view depth), for exact checks.
+    registerAgentApi('read', async (name: string, mip = 0, layer = 0) => {
+      const px = await grab(name, mip, layer)
       return {
         width: px.width,
         height: px.height,

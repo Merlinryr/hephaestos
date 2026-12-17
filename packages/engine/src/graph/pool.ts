@@ -9,6 +9,8 @@ export interface Factory<T, B> {
 }
 
 export function textureSize(decl: TextureDecl, render: Size, output: Size): Size {
+  if (decl.size)
+    return decl.size
   const [w, h] = decl.relative === 'output'
     ? output
     : render
@@ -33,7 +35,7 @@ function texels(decl: TextureDecl, [w, h]: Size): number {
   let n = 0
   for (let k = 0; k < mipCount(decl, [w, h]); k++)
     n += Math.max(1, w >> k) * Math.max(1, h >> k)
-  return n
+  return n * (decl.layers ?? 1)
 }
 
 /** GPU memory per plan slot. History slots hold two textures, swapped by frame parity. */

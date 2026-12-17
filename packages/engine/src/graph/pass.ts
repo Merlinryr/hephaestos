@@ -13,6 +13,10 @@ export interface TextureDecl {
   pow2?: boolean
   /** The full mip chain down to 1 × 1. */
   mips?: boolean
+  /** A fixed size, instead of one relative to render or output size (shadow maps). */
+  size?: Size
+  /** Array layers (default 1). */
+  layers?: number
   lifetime?: Lifetime
 }
 

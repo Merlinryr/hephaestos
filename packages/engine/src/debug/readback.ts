@@ -4,7 +4,7 @@ import { label, TEXEL_BYTES } from '../gpu'
 export interface Pixels { width: number, height: number, format: GPUTextureFormat, data: DataView, bytesPerRow: number }
 
 /** Records a copy of a texture region into a mappable buffer; `read()` after submit maps it. */
-export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, mipLevel = 0, origin: [number, number] = [0, 0], size: [number, number] = [
+export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, mipLevel = 0, origin: number[] = [0, 0], size: [number, number] = [
   Math.max(1, texture.width >> mipLevel),
   Math.max(1, texture.height >> mipLevel),
 ]) {
