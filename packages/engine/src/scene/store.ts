@@ -35,6 +35,7 @@ export class Store {
   parent: Uint32Array<ArrayBuffer>
   gen: Uint8Array<ArrayBuffer>
   /** Local transform changed since the last hierarchy update. */
+  transformsPending = false
   stale: Uint8Array<ArrayBuffer>
   /** Hierarchy pass that last rewrote the world matrix. */
   moved: Uint32Array<ArrayBuffer>
@@ -96,6 +97,14 @@ export class Store {
     this.markGpu(i)
   }
 
+  markStale(i?: number): void {
+    this.transformsPending = true
+    if (i === undefined)
+      this.stale.fill(1, 0, this.count)
+    else
+      this.stale[i] = 1
+  }
+
   markGpu(i: number): void {
     if (this.gpuDirty[i])
       return
@@ -152,7 +161,7 @@ export class Store {
       this.free.push(i)
       this.unlink(i)
     }
-    this.stale[i] = 1
+    this.markStale(i)
     this.markGpu(i)
   }
 
