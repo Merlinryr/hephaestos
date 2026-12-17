@@ -68,17 +68,82 @@ const _: () = {
     assert!(core::mem::offset_of!(FrameUniforms, output_size) == 360);
 };
 
-#[repr(C, align(4))]
+#[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct BricksIn {
-    pub seed: u32,
-    pub count: u32,
+pub struct MeshGpu {
+    pub sphere: [f32; 4],
+    pub aabb_min: [f32; 3],
+    pub base_vertex: u32,
+    pub aabb_max: [f32; 3],
+    pub vertex_count: u32,
+    pub first_index: [u32; 4],
+    pub index_count: [u32; 4],
+    pub lod_size: [f32; 4],
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<BricksIn>() == 8);
-    assert!(core::mem::offset_of!(BricksIn, seed) == 0);
-    assert!(core::mem::offset_of!(BricksIn, count) == 4);
+    assert!(core::mem::size_of::<MeshGpu>() == 96);
+    assert!(core::mem::offset_of!(MeshGpu, sphere) == 0);
+    assert!(core::mem::offset_of!(MeshGpu, aabb_min) == 16);
+    assert!(core::mem::offset_of!(MeshGpu, base_vertex) == 28);
+    assert!(core::mem::offset_of!(MeshGpu, aabb_max) == 32);
+    assert!(core::mem::offset_of!(MeshGpu, vertex_count) == 44);
+    assert!(core::mem::offset_of!(MeshGpu, first_index) == 48);
+    assert!(core::mem::offset_of!(MeshGpu, index_count) == 64);
+    assert!(core::mem::offset_of!(MeshGpu, lod_size) == 80);
+};
+
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WallIn {
+    pub brick: [f32; 3],
+    pub seed: u32,
+    pub height: f32,
+    pub jitter: f32,
+    pub materials: u32,
+    pub point_count: u32,
+    pub opening_count: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<WallIn>() == 48);
+    assert!(core::mem::offset_of!(WallIn, brick) == 0);
+    assert!(core::mem::offset_of!(WallIn, seed) == 12);
+    assert!(core::mem::offset_of!(WallIn, height) == 16);
+    assert!(core::mem::offset_of!(WallIn, jitter) == 20);
+    assert!(core::mem::offset_of!(WallIn, materials) == 24);
+    assert!(core::mem::offset_of!(WallIn, point_count) == 28);
+    assert!(core::mem::offset_of!(WallIn, opening_count) == 32);
+};
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WallPoint {
+    pub x: f32,
+    pub z: f32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<WallPoint>() == 8);
+    assert!(core::mem::offset_of!(WallPoint, x) == 0);
+    assert!(core::mem::offset_of!(WallPoint, z) == 4);
+};
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Opening {
+    pub start: f32,
+    pub end: f32,
+    pub bottom: f32,
+    pub top: f32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<Opening>() == 16);
+    assert!(core::mem::offset_of!(Opening, start) == 0);
+    assert!(core::mem::offset_of!(Opening, end) == 4);
+    assert!(core::mem::offset_of!(Opening, bottom) == 8);
+    assert!(core::mem::offset_of!(Opening, top) == 12);
 };
 
 #[repr(C, align(16))]
@@ -86,14 +151,18 @@ const _: () = {
 pub struct Brick {
     pub pos: [f32; 3],
     pub yaw: f32,
-    pub size: [f32; 3],
+    pub scale: f32,
+    pub variant: u32,
     pub material: u32,
+    pub pad: u32,
 }
 
 const _: () = {
     assert!(core::mem::size_of::<Brick>() == 32);
     assert!(core::mem::offset_of!(Brick, pos) == 0);
     assert!(core::mem::offset_of!(Brick, yaw) == 12);
-    assert!(core::mem::offset_of!(Brick, size) == 16);
-    assert!(core::mem::offset_of!(Brick, material) == 28);
+    assert!(core::mem::offset_of!(Brick, scale) == 16);
+    assert!(core::mem::offset_of!(Brick, variant) == 20);
+    assert!(core::mem::offset_of!(Brick, material) == 24);
+    assert!(core::mem::offset_of!(Brick, pad) == 28);
 };

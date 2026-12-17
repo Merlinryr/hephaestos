@@ -1,20 +1,14 @@
 import type { Gpu } from '../gpu'
-import { label } from '../gpu'
-
-const BYTES: Partial<Record<GPUTextureFormat, number>> = {
-  rgba8unorm: 4,
-  bgra8unorm: 4,
-  rgba16float: 8,
-  r32float: 4,
-  r32uint: 4,
-  depth32float: 4,
-}
+import { label, TEXEL_BYTES } from '../gpu'
 
 export interface Pixels { width: number, height: number, format: GPUTextureFormat, data: DataView, bytesPerRow: number }
 
 /** Records a copy of a texture region into a mappable buffer; `read()` after submit maps it. */
-export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, origin: [number, number] = [0, 0], size: [number, number] = [texture.width, texture.height]) {
-  const bpp = BYTES[texture.format]
+export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, mipLevel = 0, origin: number[] = [0, 0], size: [number, number] = [
+  Math.max(1, texture.width >> mipLevel),
+  Math.max(1, texture.height >> mipLevel),
+]) {
+  const bpp = TEXEL_BYTES[texture.format]
   if (!bpp)
     throw new Error(`readback: unsupported format ${texture.format}`)
   const bytesPerRow = Math.ceil(size[0] * bpp / 256) * 256
@@ -26,6 +20,7 @@ export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTe
   encoder.copyTextureToBuffer(
     {
       texture,
+      mipLevel,
       origin,
       ...(texture.format === 'depth32float' && { aspect: 'depth-only' as const }),
     },
@@ -65,6 +60,57 @@ function srgb(c: number): number {
     : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055))
 }
 
+function f16(h: number): number {
+  const e = h >> 10 & 31
+  const m = h & 1023
+  return (h >> 15
+    ? -1
+    : 1) * (e === 31
+    ? (m ? Number.NaN : Infinity)
+    : e
+      ? 2 ** (e - 15) * (1 + m / 1024)
+      : 2 ** -14 * m / 1024)
+}
+
+const CHANNELS: Partial<Record<GPUTextureFormat, [number, (d: DataView, o: number) => number]>> = {
+  r32float: [
+    1,
+    (d, o) => d.getFloat32(o, true),
+  ],
+  depth32float: [
+    1,
+    (d, o) => d.getFloat32(o, true),
+  ],
+  rgba8unorm: [
+    4,
+    (d, o) => d.getUint8(o) / 255,
+  ],
+  rgba16uint: [
+    4,
+    (d, o) => d.getUint16(o, true),
+  ],
+  rg16float: [
+    2,
+    (d, o) => f16(d.getUint16(o, true)),
+  ],
+  rgba16float: [
+    4,
+    (d, o) => f16(d.getUint16(o, true)),
+  ],
+}
+
+/** Raw texel channels, row-major without padding: r32float and depth32float as floats, rgba8unorm as 0–1, rgba16uint as integers, rg16float and rgba16float decoded. */
+export function toValues({ width, height, format, data, bytesPerRow }: Pixels): number[] {
+  const [n, at] = CHANNELS[format] ?? []
+  if (!n || !at)
+    throw new Error(`readback: no channel decode for ${format}`)
+  const size = TEXEL_BYTES[format]! / n
+  return Array.from({ length: width * height * n }, (_, i) => {
+    const t = Math.floor(i / n)
+    return at(data, Math.floor(t / width) * bytesPerRow + (t % width) * n * size + i % n * size)
+  })
+}
+
 /**
  * PNG data URL, opaque. Colour formats as displayed (float: clamped, sRGB-encoded); single-channel floats (depth)
  * as grey; r32uint as its low 3 bytes in RGB (a handle's slot index; a canvas would premultiply a 4th byte in alpha).
@@ -74,7 +120,7 @@ export async function toPng({ width, height, format, data, bytesPerRow }: Pixels
   const px = out.data
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = y * bytesPerRow + x * (BYTES[format] ?? 4)
+      const i = y * bytesPerRow + x * (TEXEL_BYTES[format] ?? 4)
       const o = (y * width + x) * 4
       px[o + 3] = 255
       if (format === 'rgba16float') {

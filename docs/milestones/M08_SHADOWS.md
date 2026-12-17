@@ -13,12 +13,12 @@
 Lanes: `shadow` (R1–R8), `test` (R9). Runs in parallel with [M12](M12_DEPTH_OF_FIELD.md).
 
 - [ ] R1 [shadow]: SDSM: a compute min/max depth reduction over the camera depth (atomicMin/Max on float bits), fitting 2 (low tier) to 4 (high tier) cascades to the visible depth range. Shadow-caster culling uses the M06 multi-view cull (M06 R13).
-- [ ] R2 [shadow]: Receiver-mask culling: skip casters whose shadow cannot land on a visible receiver (§11b), using a coarse light-space receiver mask built from the depth reduction.
+- [ ] R2 [shadow]: Receiver-mask culling: skip casters whose shadow cannot land on any required receiver, including fog and GI (§11b), using a coarse light-space receiver mask built from the depth reduction.
 - [ ] R3 [shadow]: Shadow maps `depth32float`, one array layer per cascade, rendered with the M06 indirect path. Normal-offset bias plus slope bias, as named constants.
 - [ ] R4 [shadow]: PCF (Poisson or rotated grid, blue-noise rotated) + PCSS blocker search for contact hardening. Tap count per tier.
 - [ ] R5 [shadow]: Shadow TAA: mean and second moment from the PCF taps already fetched, history clipped to that variance box, box shrinking as penumbra grows (§5). History lives in the graph's history resources.
 - [ ] R6 [shadow]: Contact shadows: a screen-space march toward the sun, 3–4 taps with jittered angles. The "dual sampler" uses one `textureGather` on depth: max of 4 for the intersection test, min for the thickness test (architecture §6).
-- [ ] R7 [shadow]: Output: a `r8unorm` sun-visibility texture consumed by M07 lighting and M13 fog.
+- [ ] R7 [shadow]: Expose screen visibility (`r8unorm` render target or supported compute intermediate) for M07 plus world-space cascade maps, transforms and valid coverage for M09 and M13. Mark missing coverage explicitly.
 - [ ] R8 [shadow]: Debug: view mode `shadow`, cascade colors, debug-draw of cascade frusta, constants exposed in the overlay.
 - [ ] R9 [test]: Scene `shadow-thin-walls.json` (roofs and walls intersecting at 2 cm), built with the M07 cottage generator.
 
@@ -28,6 +28,8 @@ Lanes: `shadow` (R1–R8), `test` (R9). Runs in parallel with [M12](M12_DEPTH_OF
 - [ ] V3: Contact shadows: brick-gap golden at grazing sun; disabling the pass changes the capture (the test fails if contact shadows do nothing).
 - [ ] V4: `pnpm bench bricks-1m` (Desktop-mid budget, dev profile): total shadows ≤ 1.0 ms. Laptop-iGPU (low tier) ≤ 1.5 ms is checked by the owner in M14.
 - [ ] V5: `--caps=min` path renders the same golden within tolerance.
+
+- [ ] V6: Compare receiver masking on and off for a hidden caster affecting an off-screen GI hit and a visible fog shaft. Verify reverse-Z extrema with known depths, maximum nearest and minimum farthest.
 
 ## Validation (built the right thing)
 - [ ] VA1: Owner watches a full day cycle in `bricks-1m` and sees no shimmer, crawl or popping cascade seams.

@@ -98,7 +98,7 @@ export class Scene {
       s.worldU[w + FLAGS] = flags | ALIVE
       s.worldU[w + ID] = h
       s.parent[i] = p
-      s.stale[i] = 1
+      s.markStale(i)
       s.link(i)
       return h
     })
@@ -131,7 +131,7 @@ export class Scene {
     this.next()
     this.edit(i, () => {
       writeTransform(new DataView(this.store.local.buffer), t, i * TL.size)
-      this.store.stale[i] = 1
+      this.store.markStale(i)
     })
   }
 

@@ -1,0 +1,9 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["geometry.cull", "debug.deferred", "basic.post"],
+  "sun": { "direction": [0.2, 1, 0.8], "intensity": 2.5 },
+  "camera": { "mode": "orbit", "target": [0, 5, 0], "yaw": -0.5, "pitch": -0.3, "distance": 200, "fovY": 0.0018 },
+  "brick": [0.24, 0.115, 0.12],
+  "entities": [{ "mesh": "brick", "material": "#b86e4c", "transform": { "pos": [0, 5, 0] } }],
+  "golden": { "compareBrickLods": true }
+}

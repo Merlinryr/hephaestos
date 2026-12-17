@@ -234,3 +234,24 @@ describe('undo', () => {
     expect(tables(s)).toEqual(after)
   })
 })
+
+it('skips clean frames and propagates parent edits, undo and redo after an idle frame', () => {
+  const s = new Scene()
+  const parent = s.spawn()
+  const child = s.spawn({ parent })
+  expect(s.update()).toBe(2)
+  const before = s.get(child)!.world
+  expect(s.update()).toBe(0)
+  s.setTransform(parent, randomTransform(rng(12)))
+  expect(s.update()).toBe(2)
+  const after = s.get(child)!.world
+  expect(after).not.toEqual(before)
+  expect(s.update()).toBe(0)
+  s.undo()
+  expect(s.update()).toBe(2)
+  expect(s.get(child)!.world).toEqual(before)
+  expect(s.update()).toBe(0)
+  s.redo()
+  expect(s.update()).toBe(2)
+  expect(s.get(child)!.world).toEqual(after)
+})

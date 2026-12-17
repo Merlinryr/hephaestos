@@ -1,12 +1,21 @@
 import { expect, it } from 'vitest'
+import { createMeshArena } from '../render/geometry/arena'
+import { box } from '../render/geometry/shapes'
 import { loadEntities, saveEntities, Scene } from '../scene'
-import { MESH, primitives } from './primitives'
+import { addPrimitives, primitives } from './primitives'
 
 it('winds every primitive triangle counter-clockwise from outside', () => {
-  const { vertices, indices } = primitives()
-  const f = new Float32Array(vertices)
-  const p = (i: number) => [0, 1, 2].map(k => f[i * 7 + k]!)
-  const n = (i: number) => [3, 4, 5].map(k => f[i * 7 + k]!)
+  for (const { positions, normals, lods: [indices] } of [
+    ...Object.values(primitives()),
+    box([0.25, 0.125, 0.12]),
+  ]) {
+    expectOutward(positions, normals, indices!)
+  }
+})
+
+function expectOutward(positions: Float32Array, normals: Float32Array, indices: Uint32Array): void {
+  const p = (i: number) => [0, 1, 2].map(k => positions[i * 3 + k]!)
+  const n = (i: number) => [0, 1, 2].map(k => normals[i * 3 + k]!)
   for (let t = 0; t < indices.length; t += 3) {
     const [a, b, c] = [indices[t]!, indices[t + 1]!, indices[t + 2]!].map(p) as number[][]
     const e1 = [0, 1, 2].map(k => b![k]! - a![k]!)
@@ -16,9 +25,14 @@ it('winds every primitive triangle counter-clockwise from outside', () => {
     if (area > 1e-9)
       expect(cross.reduce((s, v, k) => s + v * n(indices[t]!)[k]!, 0)).toBeGreaterThan(0)
   }
-})
+}
 
 it('round-trips scene entities through JSON, parents first', () => {
+  const arena = createMeshArena()
+  addPrimitives(arena)
+  addPrimitives(arena)
+  expect(arena.names).toEqual({ box: 1, sphere: 2, plane: 3 })
+  const MESH = arena.names
   const s = new Scene()
   const json = [
     {

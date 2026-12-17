@@ -1,3 +1,4 @@
+import type { Defines } from '../gpu/preprocess'
 import type { Pass, ResourceDecl } from '../graph'
 import { label, renderPipeline, sampler } from '../gpu'
 import { CANVAS, frameLayout } from '../graph'
@@ -18,10 +19,11 @@ interface SamplePassDesc {
   blend?: GPUBlendState
   /** Per source; default 'float'. Depth textures bind as 'unfilterable-float' (read with textureLoad). */
   sampleTypes?: Record<string, GPUTextureSampleType>
+  defines?: Defines
 }
 
 /** A render pass that samples textures and draws 3 vertices into one target: blits, fullscreen post, test geometry. */
-export function createSamplePass({ name, shader, vertex, fragment, sources, target = CANVAS, format, resources, clear, blend, sampleTypes = {} }: SamplePassDesc): Pass {
+export function createSamplePass({ name, shader, vertex, fragment, sources, target = CANVAS, format, resources, clear, blend, sampleTypes = {}, defines }: SamplePassDesc): Pass {
   let pipeline: GPURenderPipeline | undefined
   let layout: GPUBindGroupLayout | undefined
   let group: GPUBindGroup | undefined
@@ -46,6 +48,7 @@ export function createSamplePass({ name, shader, vertex, fragment, sources, targ
       pipeline = await renderPipeline(gpu, {
         label: label(name, 'pipeline'),
         shader,
+        ...(defines && { defines }),
         layout: gpu.device.createPipelineLayout({
           label: label(name, 'layout'),
           bindGroupLayouts: [

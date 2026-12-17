@@ -9,6 +9,9 @@ const ROT = TL.offsets.rot / 4
 
 /** One pass in parent-before-child order: rewrites the world matrix of every stale slot and of every child of a rewritten one. Returns how many were rewritten. */
 export function updateWorld(s: Store, pass: number): number {
+  if (!s.transformsPending)
+    return 0
+  s.transformsPending = false
   const { order, parent, local, world, stale, moved } = s
   // Locals: module-runner import getters cost more than the loop body under Vitest.
   const [none, ts, is, trs, mul] = [NONE, T, I, trsToAffine, mulAffine]

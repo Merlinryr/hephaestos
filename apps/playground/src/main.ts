@@ -1,6 +1,6 @@
-import type { Camera, EntityJson, Pass } from '@heph/engine'
+import type { Camera, EntityJson, FrameUniforms, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { createEngine, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, resolveCamera, Scene } from '@heph/engine'
+import { brickMeshes, cameraUniforms, chamferedBrick, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -11,18 +11,22 @@ interface SceneFile {
   sun?: Sun
   seed?: number
   entities?: EntityJson[]
-  /** Procedural generation jobs to run at load (M03 job ABI). Parsed, not run until M06 R10 fills `procgen_bricks`. */
-  procgen?: { job: string, args?: unknown }[]
+  glb?: { asset: string, materials: Record<string, string | number> }
+  brick?: [number, number, number]
+  /** Procedural generation jobs run at load in workers (M06 R10). */
+  procgen?: { job: 'bricks', args: WallDesc }[]
 }
 
 const params = new URLSearchParams(location.search)
-const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { eager: true, import: 'default' })
+const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { import: 'default' })
 const name = params.get('scene') ?? 'clear'
-const file = scenes[`../scenes/${name}.json`]
+const file = await scenes[`../scenes/${name}.json`]?.()
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
+// The engine's camera once it exists (test passes read it while recording).
+let camera = defaultCamera
 // The debug module is its own lazy chunk: production engine code never contains it (M05 V6).
-const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, MESH } = await import('@heph/engine/debug')
+const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGbufferView, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, addPrimitives } = await import('@heph/engine/debug')
 
 // The app composes its frame (architecture §3b): any subset, in frame order.
 const PASSES = {
@@ -43,10 +47,64 @@ const PASSES = {
   }),
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'debug.solids': () => createDebugSolids(world, file?.sun),
+  'geometry.cull': () => createGeometryCulling(world),
+  'debug.deferred': () => createGbufferView('lit', file?.sun),
+  // Tests (M06 R13): two extra views, the camera and the camera turned around, culled and drawn at render size.
+  'geometry.views-test': (): Pass[] => [
+    {
+      name: 'test.views',
+      kind: 'compute',
+      reads: [],
+      writes: ['test.views'],
+      resources: {
+        'test.views': { size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST },
+      },
+      record(_, ctx) {
+        const c = camera()
+        const back = resolveCamera({
+          ...c,
+          target: c.target.map((t, i) => 2 * c.position[i]! - t) as Camera['target'],
+        })
+        const [w, h] = ctx.renderSize
+        const m = [c, back].flatMap((v) => {
+          const u = {} as FrameUniforms
+          cameraUniforms(v, w / h, u)
+          return [...u.viewProj]
+        })
+        ctx.gpu.device.queue.writeBuffer(ctx.buffer('test.views'), 0, Float32Array.from(m))
+      },
+    },
+    {
+      ...createGeometryViews(world, {
+        name: 'geometry.views',
+        views: 'test.views',
+        count: 2,
+        depth: 'views.depth',
+        size: [301, 173],
+      }),
+      keep: true,
+    },
+  ],
+  // Tests: the solids' depth beside the geometry's, as an exact reference (M06). Kept: nothing reads it.
+  'debug.solids-ref': () => ({
+    ...createDebugSolids(world, file?.sun, 'lit', undefined, 'solids.depth'),
+    name: 'debug.solids-ref',
+    keep: true,
+  }),
   'bench.gpu-lines': () => createGpuLines(100_000),
   'bench.cpu-lines': () => createCpuLines(10_000, () => toolkit?.draw),
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
 } satisfies Record<string, () => Pass | Pass[]>
+
+// Until M07 materials, a brick's material index picks a packed debug colour.
+const BRICK_COLORS = [
+  '#9c4a32',
+  '#b0583a',
+  '#86402e',
+  '#a8644a',
+  '#7a3a2a',
+  '#c07050',
+].map(packColor)
 
 // Architecture §1.
 const UNSUPPORTED = 'Hephaestos needs WebGPU: Chrome or Edge 113+ (Android 12+ from 121), Safari 26, or Firefox 141+ on Windows / 145+ on Apple-silicon macOS.'
@@ -58,8 +116,42 @@ if (!file) {
   notice(`Unknown scene "${name}".`)
 }
 else {
-  loadEntities(world.scene, file.entities ?? [], MESH)
-  const passes = (file.passes ?? []).flatMap(p => PASSES[p]())
+  addPrimitives(world.meshes)
+  if (file.brick) {
+    const lod = params.get('brickLod')
+    const threshold = lod === '0'
+      ? 0
+      : lod === '1'
+        ? 2
+        : undefined
+    world.meshes.add(chamferedBrick(file.brick, threshold), 'brick')
+  }
+  if (file.glb) {
+    const assets = import.meta.glob('../../../tests/assets/*.glb', { query: '?url', import: 'default' })
+    const { asset, materials } = file.glb
+    const url = await assets[`../../../tests/assets/${asset}`]?.()
+    if (typeof url !== 'string')
+      throw new TypeError(`Unknown GLB asset ${asset}`)
+    const parts = parseGlb(await (await fetch(url)).arrayBuffer(), (key = 'default') => {
+      if (!Object.hasOwn(materials, key))
+        throw new Error(`Unknown GLB material ${key}`)
+      return packColor(materials[key])
+    })
+    loadEntities(world.scene, parts.map(({ geometry, mesh, primitive, material }) => ({
+      mesh: world.meshes.add(geometry, `${asset}/${mesh}/${primitive}`),
+      material,
+    })))
+  }
+  loadEntities(world.scene, file.entities ?? [], world.meshes.names)
+  if (file.procgen?.length) {
+    const jobs = createJobs()
+    const outputs = await Promise.all(file.procgen.map(p => jobs.run('procgen_bricks', wallInput(p.args))))
+    jobs.terminate()
+    outputs.forEach((out, i) => spawnBricks(world.scene, out, brickMeshes(world.meshes, file.procgen![i]!.args.brick), BRICK_COLORS))
+  }
+  // `?passes=a,b` replaces the scene's list (tests).
+  const list = (params.get('passes')?.split(',') ?? file.passes ?? []) as (keyof typeof PASSES)[]
+  const passes = list.flatMap(p => PASSES[p]())
   // Scenes with a 3D world get the debug toolkit in dev: grid, view modes, and camera, scene and capture on __heph.
   toolkit = import.meta.env.DEV && file.entities
     ? createDebugToolkit(world, passes)
@@ -80,8 +172,11 @@ else {
       ? UNSUPPORTED
       : `Engine error: ${reason}`),
   })
+  camera = () => engine.camera
   if (import.meta.env.DEV) {
-    (await import('@heph/engine/agent')).installAgentApi(engine)
+    const agent = await import('@heph/engine/agent')
+    agent.installAgentApi(engine)
+    agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
     if (debug)
       (await import('./components/organisms/debug-overlay')).debugOverlay(debug)

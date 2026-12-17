@@ -12,7 +12,7 @@
 ## Requirements
 Lanes: `water` (R1–R11), `rust` + `test` (R12).
 
-- [ ] R1 [water]: Water surface: planar mesh rendered after deferred lighting. Normals from precomputed ripple maps plus a local wave texture written by gameplay (splats from creatures or the cursor).
+- [ ] R1 [water]: Consume the shared M07 post-fog opaque snapshot for refraction even when M16 is absent. M22 simulation is optional. Water surface: planar mesh rendered after deferred lighting. Normals from precomputed ripple maps plus a local wave texture written by gameplay (splats from creatures or the cursor).
 - [ ] R2 [water]: SSR at full res: 8 linear + 3 bisection + 1 secant step (§8).
 - [ ] R3 [water]: 2×2 quad hallucination: if any ray in a quad hits, neighbours reuse its hit distance (§8).
 - [ ] R4 [water]: Miss compaction: fully missed quads are appended to a buffer, then a half-res `dispatchWorkgroupsIndirect` traces only those. An off-screen hit returns black (§8).

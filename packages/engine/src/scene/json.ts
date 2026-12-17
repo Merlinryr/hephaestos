@@ -12,7 +12,7 @@ export interface EntityJson {
 }
 
 /** `#rrggbb` → RGBA8 with red in the low byte (WGSL `unpack4x8unorm`). */
-function pack(m: number | string = 0): number {
+export function packColor(m: number | string = 0): number {
   if (typeof m === 'number')
     return m
   const v = Number.parseInt(m.slice(1), 16)
@@ -33,7 +33,7 @@ export function loadEntities(scene: Scene, entities: EntityJson[], meshes: Recor
         throw new Error(`scene json: parent ${e.parent} must be an earlier entity`)
       out.push(scene.spawn({
         mesh: mesh ?? 0,
-        material: pack(e.material),
+        material: packColor(e.material),
         flags: e.flags ?? 0,
         transform: {
           pos: [0, 0, 0],

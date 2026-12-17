@@ -31,9 +31,9 @@ function declarations(passes: readonly Pass[]): Map<string, ResourceDecl> {
   return decls
 }
 
-/** Passes reachable backwards from the canvas writers. */
+/** Passes reachable backwards from the canvas writers and `keep` passes. */
 function live(passes: readonly Pass[]): Set<Pass> {
-  const alive = new Set(passes.filter(p => p.writes.includes(CANVAS)))
+  const alive = new Set(passes.filter(p => p.keep || p.writes.includes(CANVAS)))
   const needed = new Set<string>()
   for (let grew = true; grew;) {
     grew = false

@@ -1,5 +1,6 @@
 export * from './core'
 export * from './gpu'
 export * from './graph'
+export * from './render'
 export * from './scene'
 export * from './wasm'

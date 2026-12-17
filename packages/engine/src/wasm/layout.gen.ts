@@ -195,40 +195,158 @@ export function writeFrameUniforms(dv: DataView, v: FrameUniforms, at = 0): void
   dv.setFloat32(at + 364, v.outputSize[1], true)
 }
 
-export interface BricksIn {
-  seed: number
-  count: number
+export interface MeshGpu {
+  sphere: [number, number, number, number]
+  aabbMin: [number, number, number]
+  baseVertex: number
+  aabbMax: [number, number, number]
+  vertexCount: number
+  firstIndex: [number, number, number, number]
+  indexCount: [number, number, number, number]
+  lodSize: [number, number, number, number]
 }
 
-export const BricksInLayout = { size: 8, align: 4, offsets: { seed: 0, count: 4 } } as const
+export const MeshGpuLayout = { size: 96, align: 16, offsets: { sphere: 0, aabbMin: 16, baseVertex: 28, aabbMax: 32, vertexCount: 44, firstIndex: 48, indexCount: 64, lodSize: 80 } } as const
 
-export function readBricksIn(dv: DataView, at = 0): BricksIn {
+export function readMeshGpu(dv: DataView, at = 0): MeshGpu {
   return {
-    seed: dv.getUint32(at + 0, true),
-    count: dv.getUint32(at + 4, true),
+    sphere: [dv.getFloat32(at + 0, true), dv.getFloat32(at + 4, true), dv.getFloat32(at + 8, true), dv.getFloat32(at + 12, true)],
+    aabbMin: [dv.getFloat32(at + 16, true), dv.getFloat32(at + 20, true), dv.getFloat32(at + 24, true)],
+    baseVertex: dv.getUint32(at + 28, true),
+    aabbMax: [dv.getFloat32(at + 32, true), dv.getFloat32(at + 36, true), dv.getFloat32(at + 40, true)],
+    vertexCount: dv.getUint32(at + 44, true),
+    firstIndex: [dv.getUint32(at + 48, true), dv.getUint32(at + 52, true), dv.getUint32(at + 56, true), dv.getUint32(at + 60, true)],
+    indexCount: [dv.getUint32(at + 64, true), dv.getUint32(at + 68, true), dv.getUint32(at + 72, true), dv.getUint32(at + 76, true)],
+    lodSize: [dv.getFloat32(at + 80, true), dv.getFloat32(at + 84, true), dv.getFloat32(at + 88, true), dv.getFloat32(at + 92, true)],
   }
 }
 
-export function writeBricksIn(dv: DataView, v: BricksIn, at = 0): void {
-  dv.setUint32(at + 0, v.seed, true)
-  dv.setUint32(at + 4, v.count, true)
+export function writeMeshGpu(dv: DataView, v: MeshGpu, at = 0): void {
+  dv.setFloat32(at + 0, v.sphere[0], true)
+  dv.setFloat32(at + 4, v.sphere[1], true)
+  dv.setFloat32(at + 8, v.sphere[2], true)
+  dv.setFloat32(at + 12, v.sphere[3], true)
+  dv.setFloat32(at + 16, v.aabbMin[0], true)
+  dv.setFloat32(at + 20, v.aabbMin[1], true)
+  dv.setFloat32(at + 24, v.aabbMin[2], true)
+  dv.setUint32(at + 28, v.baseVertex, true)
+  dv.setFloat32(at + 32, v.aabbMax[0], true)
+  dv.setFloat32(at + 36, v.aabbMax[1], true)
+  dv.setFloat32(at + 40, v.aabbMax[2], true)
+  dv.setUint32(at + 44, v.vertexCount, true)
+  dv.setUint32(at + 48, v.firstIndex[0], true)
+  dv.setUint32(at + 52, v.firstIndex[1], true)
+  dv.setUint32(at + 56, v.firstIndex[2], true)
+  dv.setUint32(at + 60, v.firstIndex[3], true)
+  dv.setUint32(at + 64, v.indexCount[0], true)
+  dv.setUint32(at + 68, v.indexCount[1], true)
+  dv.setUint32(at + 72, v.indexCount[2], true)
+  dv.setUint32(at + 76, v.indexCount[3], true)
+  dv.setFloat32(at + 80, v.lodSize[0], true)
+  dv.setFloat32(at + 84, v.lodSize[1], true)
+  dv.setFloat32(at + 88, v.lodSize[2], true)
+  dv.setFloat32(at + 92, v.lodSize[3], true)
+}
+
+export interface WallIn {
+  brick: [number, number, number]
+  seed: number
+  height: number
+  jitter: number
+  materials: number
+  pointCount: number
+  openingCount: number
+}
+
+export const WallInLayout = { size: 48, align: 16, offsets: { brick: 0, seed: 12, height: 16, jitter: 20, materials: 24, pointCount: 28, openingCount: 32 } } as const
+
+export function readWallIn(dv: DataView, at = 0): WallIn {
+  return {
+    brick: [dv.getFloat32(at + 0, true), dv.getFloat32(at + 4, true), dv.getFloat32(at + 8, true)],
+    seed: dv.getUint32(at + 12, true),
+    height: dv.getFloat32(at + 16, true),
+    jitter: dv.getFloat32(at + 20, true),
+    materials: dv.getUint32(at + 24, true),
+    pointCount: dv.getUint32(at + 28, true),
+    openingCount: dv.getUint32(at + 32, true),
+  }
+}
+
+export function writeWallIn(dv: DataView, v: WallIn, at = 0): void {
+  dv.setFloat32(at + 0, v.brick[0], true)
+  dv.setFloat32(at + 4, v.brick[1], true)
+  dv.setFloat32(at + 8, v.brick[2], true)
+  dv.setUint32(at + 12, v.seed, true)
+  dv.setFloat32(at + 16, v.height, true)
+  dv.setFloat32(at + 20, v.jitter, true)
+  dv.setUint32(at + 24, v.materials, true)
+  dv.setUint32(at + 28, v.pointCount, true)
+  dv.setUint32(at + 32, v.openingCount, true)
+}
+
+export interface WallPoint {
+  x: number
+  z: number
+}
+
+export const WallPointLayout = { size: 8, align: 4, offsets: { x: 0, z: 4 } } as const
+
+export function readWallPoint(dv: DataView, at = 0): WallPoint {
+  return {
+    x: dv.getFloat32(at + 0, true),
+    z: dv.getFloat32(at + 4, true),
+  }
+}
+
+export function writeWallPoint(dv: DataView, v: WallPoint, at = 0): void {
+  dv.setFloat32(at + 0, v.x, true)
+  dv.setFloat32(at + 4, v.z, true)
+}
+
+export interface Opening {
+  start: number
+  end: number
+  bottom: number
+  top: number
+}
+
+export const OpeningLayout = { size: 16, align: 4, offsets: { start: 0, end: 4, bottom: 8, top: 12 } } as const
+
+export function readOpening(dv: DataView, at = 0): Opening {
+  return {
+    start: dv.getFloat32(at + 0, true),
+    end: dv.getFloat32(at + 4, true),
+    bottom: dv.getFloat32(at + 8, true),
+    top: dv.getFloat32(at + 12, true),
+  }
+}
+
+export function writeOpening(dv: DataView, v: Opening, at = 0): void {
+  dv.setFloat32(at + 0, v.start, true)
+  dv.setFloat32(at + 4, v.end, true)
+  dv.setFloat32(at + 8, v.bottom, true)
+  dv.setFloat32(at + 12, v.top, true)
 }
 
 export interface Brick {
   pos: [number, number, number]
   yaw: number
-  size: [number, number, number]
+  scale: number
+  variant: number
   material: number
+  pad: number
 }
 
-export const BrickLayout = { size: 32, align: 16, offsets: { pos: 0, yaw: 12, size: 16, material: 28 } } as const
+export const BrickLayout = { size: 32, align: 16, offsets: { pos: 0, yaw: 12, scale: 16, variant: 20, material: 24, pad: 28 } } as const
 
 export function readBrick(dv: DataView, at = 0): Brick {
   return {
     pos: [dv.getFloat32(at + 0, true), dv.getFloat32(at + 4, true), dv.getFloat32(at + 8, true)],
     yaw: dv.getFloat32(at + 12, true),
-    size: [dv.getFloat32(at + 16, true), dv.getFloat32(at + 20, true), dv.getFloat32(at + 24, true)],
-    material: dv.getUint32(at + 28, true),
+    scale: dv.getFloat32(at + 16, true),
+    variant: dv.getUint32(at + 20, true),
+    material: dv.getUint32(at + 24, true),
+    pad: dv.getUint32(at + 28, true),
   }
 }
 
@@ -237,8 +355,8 @@ export function writeBrick(dv: DataView, v: Brick, at = 0): void {
   dv.setFloat32(at + 4, v.pos[1], true)
   dv.setFloat32(at + 8, v.pos[2], true)
   dv.setFloat32(at + 12, v.yaw, true)
-  dv.setFloat32(at + 16, v.size[0], true)
-  dv.setFloat32(at + 20, v.size[1], true)
-  dv.setFloat32(at + 24, v.size[2], true)
-  dv.setUint32(at + 28, v.material, true)
+  dv.setFloat32(at + 16, v.scale, true)
+  dv.setUint32(at + 20, v.variant, true)
+  dv.setUint32(at + 24, v.material, true)
+  dv.setUint32(at + 28, v.pad, true)
 }

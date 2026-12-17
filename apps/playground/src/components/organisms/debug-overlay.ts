@@ -62,8 +62,8 @@ export function debugOverlay(api: OverlayApi): void {
       `${s.frameMs} / ${s.cpuMs.toFixed(2)} / ${s.gpuMs.toFixed(2)}`,
       `${s.renderScale}`,
       `${s.tier}`,
-      `${s.draws} / ${s.dispatches}`,
-      `${s.instances} / ${s.visible}`,
+      `${s.cpuDrawCalls} / ${s.dispatches}`,
+      `${s.instances} / ${s.visible} (−${s.frustumCulled} frustum, −${s.occlusionCulled} occluded)`,
       mib(s.vramBytes),
       `${s.overlayMs} (≤ ${s.overlayBudgetMs})`,
     ].forEach((v, i) => head[i]!.set(v))

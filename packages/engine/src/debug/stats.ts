@@ -1,6 +1,7 @@
 import type { Engine } from '../core/engine'
 import type { SceneGpu } from '../scene/gpu'
 import { FRAME_BUDGET_MS } from '../core/drs'
+import { cullingCounters } from '../render/geometry/culling'
 import { InstanceGpuLayout } from '../wasm/layout.gen'
 
 /** Architecture §5: the dev-only debug overlay passes share 0.2 ms of GPU on Desktop-mid. */
@@ -73,6 +74,8 @@ export function createStats(engine: Engine, world: SceneGpu) {
     const interval = intervals[intervals.length >> 1] ?? 0
     const { frame: total, ...passes } = engine.graph.profile()
     const live = world.scene.query().length
+    // M06 R9: GPU culling counts when the frame culls, a few frames late.
+    const culled = cullingCounters()
     const rows = Object.entries(passes).map(([name, t]) => ({
       name,
       ...t,
@@ -90,11 +93,12 @@ export function createStats(engine: Engine, world: SceneGpu) {
       overlayBudgetMs: OVERLAY_BUDGET_MS,
       renderScale: engine.renderScale,
       tier: engine.gpu?.tier,
-      draws: Math.round(perFrame.draws),
+      cpuDrawCalls: Math.round(perFrame.draws),
       dispatches: Math.round(perFrame.dispatches),
       instances: live,
-      // shortcut: nothing culls yet, so every live instance is visible; M06 reports its culling counts here.
-      visible: live,
+      visible: culled?.drawn ?? live,
+      frustumCulled: culled?.frustumCulled ?? 0,
+      occlusionCulled: culled?.occlusionCulled ?? 0,
       // Graph resources (the debug line buffer included) plus the scene instances.
       vramBytes: engine.graph.dump().memoryBytes + world.scene.capacity * InstanceGpuLayout.size,
       passes: rows,

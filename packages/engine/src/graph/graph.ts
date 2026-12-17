@@ -10,7 +10,7 @@ import { memo } from '../utils/memo'
 import { FrameUniformsLayout, writeFrameUniforms } from '../wasm/layout.gen'
 import { compile, isTexture, lifetime } from './compile'
 import { CANVAS } from './pass'
-import { allocate, textureSize } from './pool'
+import { allocate, mipCount, textureSize } from './pool'
 import { createProfiler } from './profiler'
 
 const layouts = new WeakMap<GPUDevice, Map<string, GPUBindGroupLayout>>()
@@ -70,7 +70,8 @@ export function createGraph(onFrame: (t: Timing) => void) {
     pool?.slots.flat().forEach(o => o.destroy())
     const p = pool = allocate(plan, render, output, {
       texture: (name, d, size) => texture(gpu, name, {
-        size: [...size],
+        size: [...size, d.layers ?? 1],
+        mipLevelCount: mipCount(d, size),
         format: d.format,
         // Dev: any graph texture can be captured (__heph.capture).
         usage: import.meta.env.DEV

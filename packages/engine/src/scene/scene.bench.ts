@@ -22,12 +22,12 @@ it('hierarchy update: 100k with 1k dirty ≤ 0.5 ms, 1M flat full ≤ 6 ms', asy
   let rewritten = 0
   const dirty = await bench('100k, 1k dirty', () => {
     for (let i = 0; i < 1000; i++)
-      tree.store.stale[12_500 + i * 87] = 1
+      tree.store.markStale(12_500 + i * 87)
     rewritten = tree.update()
     tree.store.takeDirty()
   }).run()
   const full = await bench('1M flat, full', () => {
-    flat.store.stale.fill(1)
+    flat.store.markStale()
     flat.update()
     flat.store.takeDirty()
   }).run()

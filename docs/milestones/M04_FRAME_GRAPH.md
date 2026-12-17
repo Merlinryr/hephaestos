@@ -19,7 +19,7 @@ Lanes: `graph` (R1–R6, R11), `core` (R7–R10, R12).
 - [x] R6 [graph]: `graph.dump()` returns JSON: ordered passes, each pass's reads/writes, culled passes, transient aliasing map, memory per resource.
 - [x] R7 [core]: Loop on `requestAnimationFrame`. Fixed simulation step 1/120 s with an accumulator (max 4 steps per frame), render interpolation alpha passed to frame uniforms.
 - [x] R8 [core]: Clock status `'running' | 'paused' | 'stepping'` (one value). `step(n)` advances exactly n fixed steps and renders one frame, for deterministic agent checks.
-- [x] R9 [core]: Dynamic resolution controller. Target is frame work time (main-thread CPU + GPU) ≤ 8.33 ms, not the rAF interval, since browsers may cap presentation (e.g. Safari at 60 Hz). It adjusts render scale in 0.05 steps between tier min and 1.0 using GPU time medians, with hysteresis (raise only after 60 frames under 85% budget).
+- [x] R9 [core]: Dynamic resolution controller. The original 8.33 ms test covers GPU-driven scaling. M14a owns per-profile targets and independent throughput verification. It adjusts render scale in 0.05 steps between tier min and 1.0 using GPU time medians, with hysteresis (raise only after 60 frames under 85% budget).
 - [x] R10 [core]: Input module: pointer, wheel, keyboard and touch state sampled once per frame into a plain object. Pointer lock for fly camera. No event handlers in gameplay code.
 - [x] R11 [graph]: App-composed pass list: `engine.use([...passes])`. The app picks passes (a webapp can skip GI and DoF); no central registry file. Registers `__heph.graph()` and `__heph.passes.toggle(name)`.
 - [x] R12 [core]: Registers `__heph.clock` (`pause()`, `resume()`) and `__heph.step(n)`.

@@ -1,0 +1,18 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["geometry.cull", "debug.deferred", "basic.post"],
+  "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
+  "camera": { "mode": "fly", "position": [0, 1.7, 7], "yaw": 0, "pitch": 0 },
+  "golden": {},
+  "entities": [
+    { "mesh": "plane", "material": "#8a8f96", "transform": { "scale": 30 } },
+    { "mesh": "plane", "material": "#9a948a", "transform": { "pos": [0, -1, -0.03], "rot": [0.7071068, 0, 0, 0.7071068], "scale": 10 } }
+  ],
+  "procgen": [
+    { "job": "bricks", "args": { "points": [[-5, 0], [5, 0]], "height": 4, "seed": 1 } },
+    { "job": "bricks", "args": { "points": [[-4, -1.5], [4, -1.5]], "height": 2.5, "seed": 2 } },
+    { "job": "bricks", "args": { "points": [[-4, -2.5], [4, -2.5]], "height": 2.5, "seed": 3 } },
+    { "job": "bricks", "args": { "points": [[-4, -3.5], [4, -3.5]], "height": 2.5, "seed": 4 } },
+    { "job": "bricks", "args": { "points": [[-4, -4.5], [4, -4.5]], "height": 2.5, "seed": 5 } }
+  ]
+}

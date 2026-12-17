@@ -20,6 +20,12 @@ const scenes = readdirSync(scenesDir)
     ...JSON.parse(readFileSync(new URL(f, scenesDir), 'utf8')),
   }))
   .filter(s => s.golden && (!only.length || only.includes(s.name)))
+  .flatMap(s => s.golden.compareBrickLods
+    ? [
+        { ...s, brickLod: 0 },
+        { ...s, brickLod: 1 },
+      ]
+    : [s])
 
 const png = url => Buffer.from(url.split(',')[1], 'base64')
 
@@ -70,7 +76,7 @@ let page
 for (const s of scenes) {
   // One live page at a time: earlier pages would keep rendering on SwiftShader's CPU and starve this one.
   await page?.close()
-  page = await b.open({ scene: s.name, caps })
+  page = await b.open({ scene: s.name, caps, brickLod: s.brickLod ?? '' })
   const { status } = await page.evaluate(() => __heph.state())
   if (status !== 'running') {
     console.error(`✗ ${s.name}: engine ${status}\n  ${(await page.evaluate(() => __heph.log())).join('\n  ')}`)
@@ -118,13 +124,21 @@ for (const s of scenes) {
       return __heph.capture()
     })
     const shot = await replay()
+    if (s.brickLod !== undefined) {
+      const flags = await page.evaluate(() => __heph.culling())
+      if (!flags.includes(s.brickLod + 1))
+        throw new Error(`${id}: missing LOD ${s.brickLod}`)
+    }
     if (shot !== await replay()) {
       console.error(`✗ ${id}: two replays of step(10) differ`)
       failed = true
     }
     const ref = new URL(`${id}.png`, goldenDir)
-    writeFileSync(new URL(`${id}.png`, outDir), png(shot))
-    if (update) {
+    const output = s.brickLod === 1
+      ? `${id}.far`
+      : id
+    writeFileSync(new URL(`${output}.png`, outDir), png(shot))
+    if (update && s.brickLod !== 1) {
       writeFileSync(ref, png(shot))
       console.log(`↻ ${id}: reference updated`)
       continue
@@ -140,7 +154,7 @@ for (const s of scenes) {
     }
     const r = await page.evaluate(diff, [shot, `data:image/png;base64,${readFileSync(ref).toString('base64')}`])
     if (r.diff)
-      writeFileSync(new URL(`${id}.diff.png`, outDir), png(r.diff))
+      writeFileSync(new URL(`${output}.diff.png`, outDir), png(r.diff))
     const ok = r.mad <= tol.mad && r.off <= tol.off
     failed ||= !ok
     console.log(`${ok ? '✓' : '✗'} ${id} [caps=${caps}${lose ? ', lost' : ''}]: mad ${(r.mad * 100).toFixed(3)}% (≤ ${tol.mad * 100}%), off ${(r.off * 100).toFixed(3)}% (≤ ${tol.off * 100}%)`)

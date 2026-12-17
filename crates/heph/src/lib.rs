@@ -6,7 +6,7 @@ pub mod mem;
 pub mod procgen;
 
 /// Wasm ABI version, bumped on any breaking export change.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn heph_version() -> u32 {

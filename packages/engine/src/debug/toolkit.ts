@@ -1,8 +1,10 @@
 import type { Camera } from '../core/camera'
 import type { Engine } from '../core/engine'
 import type { Pass } from '../graph'
+import type { MeshData } from '../render/geometry/arena'
 import type { SceneGpu } from '../scene/gpu'
 import type { EntityJson } from '../scene/json'
+import type { SpawnDesc } from '../scene/scene'
 import type { Handle } from '../scene/store'
 import type { Pixels } from './readback'
 import { registerAgentApi, registerAgentState, registerCapture } from '../core/agent'
@@ -11,15 +13,15 @@ import { CANVAS } from '../graph'
 import { loadEntities, saveEntities } from '../scene/json'
 import { NONE } from '../scene/store'
 import { createCameraControls } from './controls'
+import { createCulledBounds } from './culled-bounds'
 import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
 import { createPicker } from './pick'
-import { MESH } from './primitives'
-import { copyTexture, toPng } from './readback'
+import { copyTexture, toPng, toValues } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
-import { createPresent, VIEW_MODES } from './views'
+import { createPresent, culls, VIEW_MODES } from './views'
 import { createWireframe } from './wireframe'
 
 export interface SceneSnapshot { camera?: Partial<Camera>, entities: EntityJson[] }
@@ -44,19 +46,24 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     draw.pass,
   ]
   const present = createPresent()
-  const wire = createWireframe(world, 'overlay')
+  const wire = createWireframe(world, 'overlay', culls(content))
+  const bounds = createCulledBounds(world)
+  let boundsOverlay = false
   let wireOverlay = false
   const views = new Map<string, Pass[]>()
   let view = 'lit'
 
   const frame = (extra: Pass[] = []): Pass[] => {
     if (!views.has(view))
-      views.set(view, VIEW_MODES[view]!(world))
+      views.set(view, VIEW_MODES[view]!(world, content))
     return [
       ...content,
       ...views.get(view)!,
       ...(wireOverlay && view !== 'wireframe'
         ? [wire]
+        : []),
+      ...(boundsOverlay
+        ? [bounds]
         : []),
       ...overlays,
       ...(view === 'lit'
@@ -76,7 +83,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     }
 
     // One frame with an extra pass that reads the texture last (so no alias reuses it) and copies it out.
-    const capture = async (name: string): Promise<string> => {
+    const grab = async (name: string, mip = 0, layer = 0): Promise<Pixels> => {
       let read: (() => Promise<Pixels>) | undefined
       const running = engine.status === 'running'
       engine.pause()
@@ -88,14 +95,14 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
             reads: [name],
             writes: [CANVAS],
             record: (encoder, ctx) => {
-              read = copyTexture(ctx.gpu, encoder, ctx.read(name))
+              read = copyTexture(ctx.gpu, encoder, ctx.read(name), mip, [0, 0, layer])
             },
           },
         ]))
         engine.render()
         if (!read)
           throw new Error(`capture: ${name} was not recorded`)
-        return await toPng(await read())
+        return await read()
       }
       finally {
         await engine.use(frame())
@@ -115,7 +122,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       // One undo step; despawning the roots takes their children with them.
       scene.group(() => {
         scene.query().filter(h => scene.get(h)!.parent === undefined).forEach(scene.despawn)
-        loadEntities(scene, entities, MESH)
+        loadEntities(scene, entities, world.meshes.names)
       })
     }
 
@@ -135,7 +142,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       load,
       save: (): SceneSnapshot => ({
         camera: structuredClone(engine.camera),
-        entities: saveEntities(scene, MESH),
+        entities: saveEntities(scene, world.meshes.names),
       }),
       undo: () => scene.undo(),
       redo: () => scene.redo(),
@@ -143,6 +150,9 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       get: (h: Handle) => scene.valid(h)
         ? scene.get(h)
         : undefined,
+      spawn: (desc: SpawnDesc) => scene.spawn(desc),
+      /** Returns the mesh id for `spawn`. */
+      addMesh: (mesh: MeshData) => world.meshes.add(mesh),
     })
     /** No handle (or an invalid one) clears the selection. */
     const select = (h: Handle = NONE): Handle => selection = scene.valid(h)
@@ -155,6 +165,14 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
         await engine.use(frame())
       }
       return wireOverlay
+    })
+    // M06 R9: the bounds of instances the culling rejected, as GPU debug lines.
+    registerAgentApi('bounds', async (on?: boolean) => {
+      if (on !== undefined && on !== boundsOverlay) {
+        boundsOverlay = on
+        await engine.use(frame())
+      }
+      return boundsOverlay
     })
     const { line, box, sphere, axes, text3d, frustum } = draw
     registerAgentApi('draw', {
@@ -169,7 +187,17 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     registerAgentState('selection', () => scene.valid(selection)
       ? selection
       : NONE)
-    registerCapture(capture)
+    registerCapture(async name => toPng(await grab(name)))
+    // Raw texel channels of one mip and array layer (depth, HZB, G-buffer, view depth), for exact checks.
+    registerAgentApi('read', async (name: string, mip = 0, layer = 0) => {
+      const px = await grab(name, mip, layer)
+      return {
+        width: px.width,
+        height: px.height,
+        format: px.format,
+        values: toValues(px),
+      }
+    })
 
     // R7: a click without a drag picks the instance under the cursor; F focuses it, Escape clears it.
     const pick = createPicker(world)
