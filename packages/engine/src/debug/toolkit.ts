@@ -1,8 +1,10 @@
 import type { Camera } from '../core/camera'
 import type { Engine } from '../core/engine'
 import type { Pass } from '../graph'
+import type { MeshData } from '../render/geometry/arena'
 import type { SceneGpu } from '../scene/gpu'
 import type { EntityJson } from '../scene/json'
+import type { SpawnDesc } from '../scene/scene'
 import type { Handle } from '../scene/store'
 import type { Pixels } from './readback'
 import { registerAgentApi, registerAgentState, registerCapture } from '../core/agent'
@@ -143,6 +145,9 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       get: (h: Handle) => scene.valid(h)
         ? scene.get(h)
         : undefined,
+      spawn: (desc: SpawnDesc) => scene.spawn(desc),
+      /** Returns the mesh id for `spawn`. */
+      addMesh: (mesh: MeshData) => world.meshes.add(mesh),
     })
     /** No handle (or an invalid one) clears the selection. */
     const select = (h: Handle = NONE): Handle => selection = scene.valid(h)

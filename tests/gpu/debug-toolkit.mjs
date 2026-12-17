@@ -72,6 +72,42 @@ const orbit = await $(() => __heph.camera.get())
 const jump = Math.max(...[fly, orbit].flatMap(c => c.position.map((v, i) => Math.abs(v - at[i]))))
 check(fly.mode === 'fly' && orbit.mode === 'orbit' && jump < 1e-9, 'V3 orbit → fly → orbit with no position change', `modes ${fly.mode}/${orbit.mode}, max jump ${jump}`)
 
+// M06 R1: a mesh added after the first upload grows the arena, then is drawn and picked, also after a device loss.
+const added = await $(({ position, target }) => {
+  const p = [
+    [1, 1, 1],
+    [1, -1, -1],
+    [-1, 1, -1],
+    [-1, -1, 1],
+  ].flat()
+  const mesh = __heph.scene.addMesh({
+    positions: Float32Array.from(p),
+    normals: Float32Array.from(p, c => c / Math.sqrt(3)),
+    lods: [
+      Uint32Array.of(0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2),
+    ],
+  })
+  const d = Math.hypot(...target.map((t, i) => t - position[i]))
+  const pos = position.map((c, i) => c + (target[i] - c) * 0.3)
+  return {
+    mesh,
+    h: __heph.scene.spawn({
+      mesh,
+      transform: {
+        pos,
+        rot: [0, 0, 0, 1],
+        scale: d * 0.03,
+      },
+    }),
+  }
+}, await $(() => __heph.camera.get()))
+await settle()
+check(added.mesh === 4 && await $(() => __heph.pick(256, 192)) === added.h, 'M06 R1 a mesh added at runtime is drawn and picked', `mesh ${added.mesh}`)
+await $(() => __heph.gpu.loseDevice())
+await page.waitForFunction(() => __heph.state().status === 'running', null, { timeout: 2000 })
+await settle()
+check(await $(() => __heph.pick(256, 192)) === added.h, 'M06 R1 it is still picked after a device loss')
+
 check(!b.errors.length, 'no console errors', b.errors.join(' | '))
 await b.close()
 process.exit(failed ? 1 : 0)
