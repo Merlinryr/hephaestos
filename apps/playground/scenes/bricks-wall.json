@@ -1,0 +1,23 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["debug.solids", "basic.post"],
+  "camera": { "mode": "orbit", "target": [2, 1, 1.5], "yaw": 0.6, "pitch": -0.3, "distance": 9 },
+  "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
+  "entities": [
+    { "mesh": "plane", "material": "#8a8f96", "transform": { "scale": 12 } }
+  ],
+  "procgen": [
+    {
+      "job": "bricks",
+      "args": {
+        "points": [[-2, 0], [4, 0], [4, 4]],
+        "height": 2,
+        "seed": 1,
+        "openings": [
+          { "start": 1, "end": 2, "bottom": 0, "top": 1.6 },
+          { "start": 7.2, "end": 8.4, "bottom": 0.8, "top": 1.5 }
+        ]
+      }
+    }
+  ]
+}

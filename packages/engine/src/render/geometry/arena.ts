@@ -129,6 +129,8 @@ export function createMeshArena() {
   ]
   let vertexCount = 0
   let indexCount = 0
+  /** Mesh ids by name, for scene JSON and saves. */
+  const names: Record<string, number> = {}
   let uploaded = 0
   let uploadedIndices = 0
   let gpu: { vertices: GrowBuffer, indices: GrowBuffer, table: GrowBuffer } | undefined
@@ -139,13 +141,16 @@ export function createMeshArena() {
   }
   return {
     meshes,
+    names,
     get vertices(): GPUBuffer { return ready().vertices.buffer },
     get indices(): GPUBuffer { return ready().indices.buffer },
     get table(): GPUBuffer { return ready().table.buffer },
     /** Indices of every uploaded mesh and LOD, for draws that pull them from storage. */
     get indexCount(): number { return uploadedIndices },
     /** Appends a mesh and returns its id. On the GPU after the next `sync`. */
-    add(mesh: MeshData): number {
+    add(mesh: MeshData, name?: string): number {
+      if (name !== undefined && name in names)
+        throw new Error(`mesh arena: ${name} already exists`)
       const sizes = mesh.lodSizes ?? []
       if (!mesh.lods.length || mesh.lods.length > MAX_LODS || mesh.lods.some(l => l.length % 3))
         throw new Error(`mesh arena: 1 to ${MAX_LODS} LODs, each a triangle list`)
@@ -172,6 +177,8 @@ export function createMeshArena() {
         at += l.length
       }
       data.push({ vertices, indices })
+      if (name !== undefined)
+        names[name] = meshes.length - 1
       return meshes.length - 1
     },
     restore(g: Gpu): void {

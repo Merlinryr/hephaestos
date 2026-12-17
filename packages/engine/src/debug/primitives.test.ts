@@ -1,9 +1,14 @@
 import { expect, it } from 'vitest'
+import { createMeshArena } from '../render/geometry/arena'
+import { box } from '../render/geometry/shapes'
 import { loadEntities, saveEntities, Scene } from '../scene'
-import { MESH, primitives } from './primitives'
+import { addPrimitives, primitives } from './primitives'
 
 it('winds every primitive triangle counter-clockwise from outside', () => {
-  for (const { positions, normals, lods: [indices] } of primitives()) {
+  for (const { positions, normals, lods: [indices] } of [
+    ...Object.values(primitives()),
+    box([0.25, 0.125, 0.12]),
+  ]) {
     expectOutward(positions, normals, indices!)
   }
 })
@@ -23,6 +28,11 @@ function expectOutward(positions: Float32Array, normals: Float32Array, indices: 
 }
 
 it('round-trips scene entities through JSON, parents first', () => {
+  const arena = createMeshArena()
+  addPrimitives(arena)
+  addPrimitives(arena)
+  expect(arena.names).toEqual({ box: 1, sphere: 2, plane: 3 })
+  const MESH = arena.names
   const s = new Scene()
   const json = [
     {

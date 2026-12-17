@@ -33,6 +33,15 @@ pub unsafe fn job_input<T: Copy>(ptr: *const u8, len: usize) -> Option<T> {
     (!ptr.is_null() && len >= size_of::<T>()).then(|| unsafe { ptr.cast::<T>().read_unaligned() })
 }
 
+/// Reads `n` schema structs at byte `offset` of job input. `None` when they do not fit in `len`.
+///
+/// # Safety
+/// `ptr` must be readable for `len` bytes.
+pub unsafe fn job_items<T: Copy>(ptr: *const u8, len: usize, offset: usize, n: usize) -> Option<Vec<T>> {
+    let end = n.checked_mul(size_of::<T>())?.checked_add(offset)?;
+    (!ptr.is_null() && end <= len).then(|| (0..n).map(|i| unsafe { ptr.add(offset + i * size_of::<T>()).cast::<T>().read_unaligned() }).collect())
+}
+
 /// Copies `items` behind a `JOB_HEADER` and returns the header pointer (null on allocation failure).
 /// The caller frees it with `heph_free(ptr, JOB_HEADER + len, 16)`.
 pub fn job_output<T: Copy>(items: &[T]) -> *mut u8 {

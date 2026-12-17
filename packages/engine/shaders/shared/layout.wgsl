@@ -44,16 +44,36 @@ struct MeshGpu {
   lodSize: vec4f,
 }
 
-// size 8, align 4
-struct BricksIn {
+// size 48, align 16
+struct WallIn {
+  brick: vec3f,
   seed: u32,
-  count: u32,
+  height: f32,
+  jitter: f32,
+  materials: u32,
+  pointCount: u32,
+  openingCount: u32,
+}
+
+// size 8, align 4
+struct WallPoint {
+  x: f32,
+  z: f32,
+}
+
+// size 16, align 4
+struct Opening {
+  start: f32,
+  end: f32,
+  bottom: f32,
+  top: f32,
 }
 
 // size 32, align 16
 struct Brick {
   pos: vec3f,
   yaw: f32,
-  size: vec3f,
+  scale: f32,
+  variant: u32,
   material: u32,
 }

@@ -1,6 +1,6 @@
-import type { Camera, EntityJson, Pass } from '@heph/engine'
+import type { Camera, EntityJson, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { createEngine, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, resolveCamera, Scene } from '@heph/engine'
+import { brickMeshes, createEngine, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -11,8 +11,8 @@ interface SceneFile {
   sun?: Sun
   seed?: number
   entities?: EntityJson[]
-  /** Procedural generation jobs to run at load (M03 job ABI). Parsed, not run until M06 R10 fills `procgen_bricks`. */
-  procgen?: { job: string, args?: unknown }[]
+  /** Procedural generation jobs run at load in workers (M06 R10). */
+  procgen?: { job: 'bricks', args: WallDesc }[]
 }
 
 const params = new URLSearchParams(location.search)
@@ -22,7 +22,7 @@ const file = scenes[`../scenes/${name}.json`]
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
 // The debug module is its own lazy chunk: production engine code never contains it (M05 V6).
-const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, MESH } = await import('@heph/engine/debug')
+const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, addPrimitives } = await import('@heph/engine/debug')
 
 // The app composes its frame (architecture §3b): any subset, in frame order.
 const PASSES = {
@@ -48,6 +48,16 @@ const PASSES = {
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
 } satisfies Record<string, () => Pass | Pass[]>
 
+// Until M07 materials, a brick's material index picks a packed debug colour.
+const BRICK_COLORS = [
+  '#9c4a32',
+  '#b0583a',
+  '#86402e',
+  '#a8644a',
+  '#7a3a2a',
+  '#c07050',
+].map(packColor)
+
 // Architecture §1.
 const UNSUPPORTED = 'Hephaestos needs WebGPU: Chrome or Edge 113+ (Android 12+ from 121), Safari 26, or Firefox 141+ on Windows / 145+ on Apple-silicon macOS.'
 
@@ -58,7 +68,14 @@ if (!file) {
   notice(`Unknown scene "${name}".`)
 }
 else {
-  loadEntities(world.scene, file.entities ?? [], MESH)
+  addPrimitives(world.meshes)
+  loadEntities(world.scene, file.entities ?? [], world.meshes.names)
+  if (file.procgen?.length) {
+    const jobs = createJobs()
+    const outputs = await Promise.all(file.procgen.map(p => jobs.run('procgen_bricks', wallInput(p.args))))
+    jobs.terminate()
+    outputs.forEach((out, i) => spawnBricks(world.scene, out, brickMeshes(world.meshes, file.procgen![i]!.args.brick), BRICK_COLORS))
+  }
   const passes = (file.passes ?? []).flatMap(p => PASSES[p]())
   // Scenes with a 3D world get the debug toolkit in dev: grid, view modes, and camera, scene and capture on __heph.
   toolkit = import.meta.env.DEV && file.entities

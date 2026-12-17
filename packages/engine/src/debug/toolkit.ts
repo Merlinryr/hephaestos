@@ -17,7 +17,6 @@ import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
 import { createPicker } from './pick'
-import { MESH } from './primitives'
 import { copyTexture, toPng } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
@@ -117,7 +116,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       // One undo step; despawning the roots takes their children with them.
       scene.group(() => {
         scene.query().filter(h => scene.get(h)!.parent === undefined).forEach(scene.despawn)
-        loadEntities(scene, entities, MESH)
+        loadEntities(scene, entities, world.meshes.names)
       })
     }
 
@@ -137,7 +136,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       load,
       save: (): SceneSnapshot => ({
         camera: structuredClone(engine.camera),
-        entities: saveEntities(scene, MESH),
+        entities: saveEntities(scene, world.meshes.names),
       }),
       undo: () => scene.undo(),
       redo: () => scene.redo(),
