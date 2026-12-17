@@ -171,10 +171,11 @@ export class Scene {
   }
 
   /** Writes only the changed `InstanceGpu` ranges, straight from the table. `buffer` must hold `store.capacity` instances. */
-  upload(queue: GPUQueue, buffer: GPUBuffer): void {
+  upload(queue: GPUQueue, buffer: GPUBuffer): number[] {
     const r = this.store.takeDirty()
     for (let k = 0; k < r.length; k += 2)
       queue.writeBuffer(buffer, r[k]! * IL.size, this.store.world.buffer, r[k]! * IL.size, r[k + 1]! * IL.size)
+    return r
   }
 
   undo(): boolean {

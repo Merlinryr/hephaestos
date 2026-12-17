@@ -200,7 +200,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
       output = o
       allocateAll()
     },
-    record(encoder: GPUCommandEncoder, target: GPUTexture): void {
+    record(encoder: GPUCommandEncoder, target: GPUTexture, temporal = false): void {
       if (!dev || !plan)
         return
       const { gpu, profiler } = dev
@@ -209,6 +209,9 @@ export function createGraph(onFrame: (t: Timing) => void) {
       perFrame.forEach(pass => pass.setup!(ctxs.get(pass)!))
       Object.assign(uniforms, {
         frame,
+        jitter: temporal && plan.order.some(p => p.name === 'post.taa')
+          ? jitter(frame)
+          : [0, 0],
         renderSize: [...render],
         outputSize: [...output],
       })
@@ -271,3 +274,18 @@ export function createGraph(onFrame: (t: Timing) => void) {
 }
 
 export type Graph = ReturnType<typeof createGraph>
+function jitter(frame: number) {
+  function radical(base: number) {
+    let x = 0
+    let weight = 1 / base
+    for (let i = frame % 16 + 1; i > 0; i = Math.floor(i / base)) {
+      x += i % base * weight
+      weight /= base
+    }
+    return x - 0.5
+  }
+  return [
+    radical(2),
+    radical(3),
+  ]
+}

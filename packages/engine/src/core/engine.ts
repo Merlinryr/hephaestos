@@ -164,7 +164,7 @@ export async function createEngine(canvas: HTMLCanvasElement, { clear = [0, 0, 0
       ],
     }).end()
     engine.scene?.sync(gpu)
-    graph.record(encoder, target)
+    graph.record(encoder, target, clock.status === 'running')
     device.queue.submit([
       encoder.finish(),
     ])

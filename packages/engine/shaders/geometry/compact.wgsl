@@ -224,8 +224,12 @@ fn scan() {
     // Views repeat the (mesh, LOD) slots once per view.
     let m = meshes[s % (arrayLength(&meshes) * MAX_LODS) / MAX_LODS];
 #if VIEW
+#if SUN_PROXY
+    let lod = s % MAX_LODS;
+#else
     // A camera-facing proxy is invalid for a different projection. Keep the same slot but draw its full caster.
     let lod = select(s % MAX_LODS, 0u, m.lodSize.w < 0.0);
+#endif
 #else
     let lod = s % MAX_LODS;
 #endif
@@ -256,15 +260,37 @@ fn scatter(@builtin(global_invocation_id) g: vec3u) {
 }
 
 // R13: inside the view's side planes. Near and far are left to the view's projection (shadow casters behind it still cast).
-fn inView(i: u32, vp: mat4x4f) -> bool {
+#if RECEIVERS
+@group(1) @binding(9) var<uniform> receivers:array<vec4u,32>;
+#endif
+fn inView(i: u32, vp: mat4x4f, layer:u32) -> bool {
   let inst = instances[i];
   let m = meshes[inst.mesh];
   var outside = 15u;
+#if RECEIVERS
+  var lo=vec2f(1);
+  var hi=vec2f(-1);
+#endif
   for (var k = 0u; k < 8u; k++) {
     let c = vp * vec4f(vec4f(corner(m, k), 1.0) * inst.model, 1.0);
+#if RECEIVERS
+    lo=min(lo,c.xy);hi=max(hi,c.xy);
+#endif
     outside &= select(0u, 1u, c.x < -c.w) | select(0u, 2u, c.x > c.w) | select(0u, 4u, c.y < -c.w) | select(0u, 8u, c.y > c.w);
   }
+#if RECEIVERS
+  if outside!=0u {return false;}
+  let first=vec2u(clamp(floor(lo*16+16)-1,vec2f(0),vec2f(31)));
+  let last=vec2u(clamp(floor(hi*16+16)+1,vec2f(0),vec2f(31)));
+  let bits=(0xffffffffu<<first.x)&(0xffffffffu>>(31u-last.x));
+  for(var y=first.y;y<=last.y;y++){
+    let row=layer*32u+y;
+    if (receivers[row/4u][row%4u]&bits)!=0u{return true;}
+  }
+  return false;
+#else
   return outside == 0u;
+#endif
 }
 
 // R13: every live instance against every extra view, frustum only, listed per (view, mesh, LOD) slot.
@@ -280,7 +306,7 @@ fn cullViews(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_
   }
   for (var v = 0u; v < arrayLength(&views); v++) {
     var slot = NONE;
-    if live && inView(i, views[v]) {
+    if live && inView(i, views[v],v) {
       slot = v * n + base;
     }
     let r = append(l, slot);

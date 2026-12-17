@@ -13,8 +13,15 @@ function byPath(files: Record<string, string>): Record<string, string> {
   ]))
 }
 
-/** Every `.wgsl` under `packages/engine/shaders/` but `debug/`, keyed by path from there (`shared/math.wgsl`). */
-export const SHADERS: Record<string, string> = byPath(import.meta.glob<string>(['../../shaders/**/*.wgsl', '!../../shaders/debug/**'], { query: '?raw', import: 'default', eager: true }))
+/** Base shaders, keyed by path from there (`shared/math.wgsl`). */
+export const SHADERS: Record<string, string> = byPath(import.meta.glob<string>([
+  '../../shaders/**/*.wgsl',
+  '!../../shaders/debug/**',
+  '!../../shaders/experiments/**',
+  '!../../shaders/shading/**',
+  '!../../shaders/post/**',
+  '!../../shaders/shadows/**',
+], { query: '?raw', import: 'default', eager: true }))
 
 /** A lazy chunk adds its own shaders (a glob from `src/<folder>/`, so paths also start with `../../shaders/`). */
 export function registerShaders(files: Record<string, string>): void {

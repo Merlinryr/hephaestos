@@ -3,7 +3,7 @@
   "passes": ["geometry.cull", "debug.deferred", "basic.post"],
   "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
   "camera": { "mode": "fly", "position": [0, 1.7, 7], "yaw": 0, "pitch": 0 },
-  "golden": {},
+  "golden": { "daylight": true },
   "entities": [
     { "mesh": "plane", "material": "#8a8f96", "transform": { "scale": 30 } },
     { "mesh": "plane", "material": "#9a948a", "transform": { "pos": [0, -1, -0.03], "rot": [0.7071068, 0, 0, 0.7071068], "scale": 10 } }

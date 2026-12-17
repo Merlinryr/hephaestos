@@ -50,7 +50,7 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
       ? ['hdr', depth]
       : ['hdr'],
     resources: {
-      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
       ...(mode !== 'overdraw' && {
         [depth]: { format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
       }),

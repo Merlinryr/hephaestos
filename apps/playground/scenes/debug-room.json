@@ -13,6 +13,7 @@
     { "mesh": "box", "material": "#d0c040", "transform": { "pos": [0, 0.5, -3] } }
   ],
   "golden": {
+    "daylight": true,
     "cases": {
       "normals": { "view": "normals" },
       "depth": { "view": "depth" },

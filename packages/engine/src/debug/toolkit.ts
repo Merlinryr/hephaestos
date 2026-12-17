@@ -40,7 +40,11 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
   let selection: Handle = NONE
   let gizmo: ReturnType<typeof createGizmo> | undefined
   const overlays = [
-    createGrid(),
+    ...(content.some(p => p.name === 'lighting.deferred')
+      ? []
+      : [
+          createGrid(),
+        ]),
     createDebugSolids(world, undefined, 'outline', () => selection),
     cpuLinesPass('debug.gizmo', () => gizmo?.draw()),
     draw.pass,
@@ -57,7 +61,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     if (!views.has(view))
       views.set(view, VIEW_MODES[view]!(world, content))
     return [
-      ...content,
+      ...content.filter(p => p.name !== 'post.taa'),
       ...views.get(view)!,
       ...(wireOverlay && view !== 'wireframe'
         ? [wire]
@@ -67,7 +71,10 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
         : []),
       ...overlays,
       ...(view === 'lit'
-        ? display
+        ? [
+            ...content.filter(p => p.name === 'post.taa'),
+            ...display,
+          ]
         : [present]),
       ...extra,
     ]
@@ -121,7 +128,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       }
       // One undo step; despawning the roots takes their children with them.
       scene.group(() => {
-        scene.query().filter(h => scene.get(h)!.parent === undefined).forEach(scene.despawn)
+        scene.query().filter(h => scene.get(h)!.parent === undefined).forEach(h => scene.despawn(h))
         loadEntities(scene, entities, world.meshes.names)
       })
     }
@@ -147,6 +154,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       undo: () => scene.undo(),
       redo: () => scene.redo(),
       query: (mask = 0) => scene.query(mask),
+      setTransform: (h: Handle, t: Parameters<typeof scene.setTransform>[1]) => scene.setTransform(h, t),
       get: (h: Handle) => scene.valid(h)
         ? scene.get(h)
         : undefined,
