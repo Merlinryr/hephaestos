@@ -1,0 +1,16 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["debug.solids", "basic.post"],
+  "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
+  "camera": { "mode": "orbit", "target": [0, 1, 0], "yaw": 0.6, "pitch": -0.45, "distance": 20 },
+  "golden": {},
+  "entities": [
+    { "mesh": "plane", "material": "#8a8f96", "transform": { "scale": 24 } }
+  ],
+  "procgen": [
+    { "job": "bricks", "args": { "points": [[-3.5, -2], [-1.5, -2], [-1.5, -5], [-5.5, -5], [-5.5, -2], [-3.5, -2]], "height": 3, "seed": 1, "openings": [{ "start": 0.6, "end": 1.8, "bottom": 0, "top": 2.2 }, { "start": 3, "end": 4, "bottom": 0.9, "top": 2.1 }, { "start": 6.5, "end": 7.5, "bottom": 0.9, "top": 2.1 }, { "start": 10, "end": 11, "bottom": 0.9, "top": 2.1 }, { "start": 12.5, "end": 13.5, "bottom": 0.9, "top": 2.1 }] } },
+    { "job": "bricks", "args": { "points": [[-3.5, 5], [-1, 5], [-1, 2], [-6, 2], [-6, 5], [-3.5, 5]], "height": 3, "seed": 2, "openings": [{ "start": 0.6, "end": 1.8, "bottom": 0, "top": 2.2 }, { "start": 3.5, "end": 4.5, "bottom": 0.9, "top": 2.1 }, { "start": 7.5, "end": 8.5, "bottom": 0.9, "top": 2.1 }, { "start": 11.5, "end": 12.5, "bottom": 0.9, "top": 2.1 }, { "start": 14.25, "end": 15.25, "bottom": 0.9, "top": 2.1 }] } },
+    { "job": "bricks", "args": { "points": [[3.5, -2], [5.5, -2], [5.5, -5], [1.5, -5], [1.5, -2], [3.5, -2]], "height": 3, "seed": 3, "openings": [{ "start": 0.6, "end": 1.8, "bottom": 0, "top": 2.2 }, { "start": 3, "end": 4, "bottom": 0.9, "top": 2.1 }, { "start": 6.5, "end": 7.5, "bottom": 0.9, "top": 2.1 }, { "start": 10, "end": 11, "bottom": 0.9, "top": 2.1 }, { "start": 12.5, "end": 13.5, "bottom": 0.9, "top": 2.1 }] } },
+    { "job": "bricks", "args": { "points": [[3.5, 5], [6, 5], [6, 2], [1, 2], [1, 5], [3.5, 5]], "height": 3, "seed": 4, "openings": [{ "start": 0.6, "end": 1.8, "bottom": 0, "top": 2.2 }, { "start": 3.5, "end": 4.5, "bottom": 0.9, "top": 2.1 }, { "start": 7.5, "end": 8.5, "bottom": 0.9, "top": 2.1 }, { "start": 11.5, "end": 12.5, "bottom": 0.9, "top": 2.1 }, { "start": 14.25, "end": 15.25, "bottom": 0.9, "top": 2.1 }] } }
+  ]
+}

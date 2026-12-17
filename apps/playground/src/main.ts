@@ -16,9 +16,9 @@ interface SceneFile {
 }
 
 const params = new URLSearchParams(location.search)
-const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { eager: true, import: 'default' })
+const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { import: 'default' })
 const name = params.get('scene') ?? 'clear'
-const file = scenes[`../scenes/${name}.json`]
+const file = await scenes[`../scenes/${name}.json`]?.()
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
 // The debug module is its own lazy chunk: production engine code never contains it (M05 V6).
