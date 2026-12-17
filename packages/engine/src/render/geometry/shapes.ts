@@ -101,3 +101,75 @@ export function sphere(rings = 16, segs = 24): MeshData {
 export function plane(): MeshData {
   return mesh((vertex, idx) => quad(vertex, idx, Y, Z, X, 0))
 }
+
+export const BEVEL = 0.06
+
+/** Flat faces, 45-degree edge strips and triangular corner caps. The last LOD is three inward faces. */
+export function chamferedBrick(size: Vec3, threshold = 0.006): MeshData {
+  const h = size.map(v => v / 2) as Vec3
+  const bevel = Math.min(...h) * BEVEL
+  const proxy: number[] = []
+  const data = mesh((vertex, idx) => {
+    const corners = new Map<number, number>()
+    for (let axis = 0; axis < 3; axis++) {
+      const u = (axis + 1) % 3
+      const v = (axis + 2) % 3
+      const face = (a: number, b: number, c: number): Vec3 => {
+        const p: Vec3 = [0, 0, 0]
+        p[axis] = a
+        p[u] = b
+        p[v] = c
+        return p
+      }
+      const point = (a: number, b: number, c: number, outer: number) =>
+        face(a, b, c).map((s, i) => s * (h[i]! - (i === outer
+          ? 0
+          : bevel))) as Vec3
+      const polygon = (normal: Vec3, points: Vec3[]) => {
+        const ids = points.map(p => vertex(p, normal, [p[u]!, p[v]!]))
+        idx.push(ids[0]!, ids[1]!, ids[2]!)
+        if (ids.length === 4)
+          idx.push(ids[0]!, ids[2]!, ids[3]!)
+      }
+      for (const a of [-1, 1]) {
+        polygon(face(a, 0, 0), [
+          point(a, -a, -1, axis),
+          point(a, a, -1, axis),
+          point(a, a, 1, axis),
+          point(a, -a, 1, axis),
+        ])
+        for (const b of [-1, 1]) {
+          const s = a * b
+          polygon(face(a, b, 0), [
+            point(a, b, -s, axis),
+            point(a, b, -s, u),
+            point(a, b, s, u),
+            point(a, b, s, axis),
+          ])
+          if (axis === 0) {
+            for (const c of [-1, 1]) {
+              const axes = s * c > 0
+                ? [0, 1, 2]
+                : [0, 2, 1]
+              polygon([a, b, c], axes.map(i => point(a, b, c, i)))
+            }
+          }
+        }
+      }
+      const corner = (b: number, c: number) => {
+        const signs = face(1, b, c)
+        const key = signs[0] + 2 * signs[1] + 4 * signs[2]
+        if (!corners.has(key))
+          corners.set(key, vertex(signs.map((s, i) => s * h[i]!) as Vec3, Z, [0, 0]))
+        return corners.get(key)!
+      }
+      proxy.push(corner(-1, -1), corner(-1, 1), corner(1, 1), corner(-1, -1), corner(1, 1), corner(1, -1))
+    }
+  })
+  if (threshold > 0) {
+    data.lods.push(Uint32Array.from(proxy))
+    data.lodSizes = [threshold]
+    data.analyticBox = true
+  }
+  return data
+}

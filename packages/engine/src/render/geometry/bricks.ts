@@ -3,7 +3,7 @@ import type { Handle } from '../../scene/store'
 import type { Vec3 } from '../../utils/mat4'
 import type { MeshArena } from './arena'
 import { BrickLayout, OpeningLayout, readBrick, WallInLayout, WallPointLayout, writeOpening, writeWallIn, writeWallPoint } from '../../wasm/layout.gen'
-import { box } from './shapes'
+import { chamferedBrick } from './shapes'
 
 /** One wall for the `procgen_bricks` job (M06 R10), along a polyline in xz at y = 0. */
 export interface WallDesc {
@@ -43,8 +43,8 @@ export function wallInput({ points, openings = [], height, brick = BRICK, seed =
 export function brickMeshes(arena: MeshArena, [x, y, z]: Vec3 = BRICK): [number, number] {
   const name = `brick ${x}×${y}×${z}`
   return [
-    arena.names[name] ?? arena.add(box([x - MORTAR, y - MORTAR, z]), name),
-    arena.names[`${name} half`] ?? arena.add(box([x / 2 - MORTAR, y - MORTAR, z]), `${name} half`),
+    arena.names[name] ?? arena.add(chamferedBrick([x - MORTAR, y - MORTAR, z]), name),
+    arena.names[`${name} half`] ?? arena.add(chamferedBrick([x / 2 - MORTAR, y - MORTAR, z]), `${name} half`),
   ]
 }
 

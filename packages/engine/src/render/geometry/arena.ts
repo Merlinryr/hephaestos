@@ -30,6 +30,7 @@ export interface MeshData {
    * Size is the bounding sphere's projected diameter as a fraction of viewport height, so it does not change with render scale.
    */
   lodSizes?: number[]
+  analyticBox?: boolean
 }
 
 export interface Lod { firstIndex: number, indexCount: number }
@@ -39,6 +40,7 @@ export interface Mesh {
   vertexCount: number
   lods: Lod[]
   lodSizes: number[]
+  analyticBox?: boolean
   min: Vec3
   max: Vec3
   /** AABB center and the distance to its farthest vertex. */
@@ -83,7 +85,10 @@ export function meshRow(m: Mesh): MeshGpu {
     vertexCount: m.vertexCount,
     firstIndex: lanes(m.lods.map(l => l.firstIndex), last.firstIndex),
     indexCount: lanes(m.lods.map(l => l.indexCount), last.indexCount),
-    lodSize: lanes(m.lodSizes, 0),
+    // The fourth lane can never be a threshold. Mark camera proxies for depth-only views.
+    lodSize: m.analyticBox
+      ? [m.lodSizes[0]!, 0, 0, -1]
+      : lanes(m.lodSizes, 0),
   }
 }
 
@@ -151,6 +156,8 @@ export function createMeshArena() {
     add(mesh: MeshData, name?: string): number {
       if (name !== undefined && name in names)
         throw new Error(`mesh arena: ${name} already exists`)
+      if (mesh.analyticBox && (mesh.lods.length !== 2 || mesh.lods[1]!.length !== 18))
+        throw new Error('mesh arena: analytic box requires a six-triangle second LOD')
       const sizes = mesh.lodSizes ?? []
       if (!mesh.lods.length || mesh.lods.length > MAX_LODS || mesh.lods.some(l => l.length % 3))
         throw new Error(`mesh arena: 1 to ${MAX_LODS} LODs, each a triangle list`)
@@ -167,6 +174,7 @@ export function createMeshArena() {
         vertexCount: vertices.byteLength / VERTEX_STRIDE,
         lods,
         lodSizes: sizes,
+        analyticBox: mesh.analyticBox ?? false,
         ...bounds(mesh.positions),
       })
       vertexCount += vertices.byteLength / VERTEX_STRIDE

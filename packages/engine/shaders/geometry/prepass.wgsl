@@ -38,12 +38,16 @@ struct GBuffer {
   @location(2) velocity: vec2f,
 }
 
-@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec2f, @builtin(instance_index) i: u32) -> Varyings {
+fn instanceId(i: u32) -> u32 {
 #if HAS_FIRST_INSTANCE
-  let inst = instances[ids[i]];
+  return ids[i];
 #else
-  let inst = instances[ids[slots[slot].base + i]];
+  return ids[slots[slot].base + i];
 #endif
+}
+
+@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec2f, @builtin(instance_index) i: u32) -> Varyings {
+  let inst = instances[instanceId(i)];
   let world = vec4f(vec4f(pos, 1.0) * inst.model, 1.0);
 #if VIEW
   let clip = views[view] * world;
@@ -55,6 +59,10 @@ struct GBuffer {
 }
 
 @fragment fn fs(in: Varyings) -> GBuffer {
+  return surface(in);
+}
+
+fn surface(in: Varyings) -> GBuffer {
   let n = octEncode(normalize(in.normal)) * 0.5 + 0.5;
   // shortcut: `material` is the packed debug colour, roughness 0.5 and material id 0 until M07 R2's material table.
   let albedo = srgbDecode(unpack4x8unorm(in.material).rgb);
@@ -62,3 +70,69 @@ struct GBuffer {
   let velocity = (in.clip.xy / in.clip.w - in.prev.xy / in.prev.w) * vec2f(0.5, -0.5);
   return GBuffer(vec4f(albedo, 1.0), vec4u(vec2u(round(n * 65535.0)), 32768u, 0u), velocity);
 }
+
+#if VIEW
+#else
+
+// The proxy is reflected onto the three faces nearest the camera.
+// Clip a local ray against the 13 pairs of opposite planes of the bevelled solid.
+struct Proxy {
+  @builtin(position) pos: vec4f,
+  @location(0) local: vec3f,
+  @location(1) @interpolate(flat) eye: vec3f,
+  @location(2) @interpolate(flat) extent: vec3f,
+  @location(3) @interpolate(flat) id: u32,
+}
+
+@vertex fn boxVs(@location(0) p: vec3f, @builtin(instance_index) i: u32) -> Proxy {
+  let id = instanceId(i);
+  let m = instances[id].model;
+  let delta = frame.camPos - vec3f(m[0].w, m[1].w, m[2].w);
+  // Procedural bricks are rigid with a uniform scale.
+  let eye = (m * delta).xyz / dot(m[0].xyz, m[0].xyz);
+  let local = select(-p, p, eye >= vec3f(0.0));
+  return Proxy(frame.viewProj * vec4f(vec4f(local, 1.0) * m, 1.0), local, eye, abs(p), id);
+}
+
+struct BoxHit {
+  @location(0) albedo: vec4f,
+  @location(1) normal: vec4u,
+  @location(2) velocity: vec2f,
+  @builtin(frag_depth) depth: f32,
+}
+
+@fragment fn boxFs(in: Proxy) -> BoxHit {
+  let planes = array<vec3f, 13>(
+    vec3f(1,0,0), vec3f(0,1,0), vec3f(0,0,1),
+    vec3f(1,1,0), vec3f(1,-1,0), vec3f(1,0,1), vec3f(1,0,-1), vec3f(0,1,1), vec3f(0,1,-1),
+    vec3f(1,1,1), vec3f(1,-1,1), vec3f(1,1,-1), vec3f(1,-1,-1));
+  let h = in.extent;
+  let bevel = min(h.x, min(h.y, h.z)) * BRICK_BEVEL;
+  let dir = normalize(in.local - in.eye);
+  var enter = -1e20;
+  var leave = 1e20;
+  var normal = vec3f(0.0);
+  for (var k = 0u; k < 13u; k++) {
+    let n = planes[k];
+    let radius = dot(abs(n), h) - (dot(n, n) - 1.0) * bevel;
+    let speed = dot(n, dir);
+    let at = dot(n, in.local);
+    if abs(speed) < 1e-7 {
+      if abs(at) > radius { discard; }
+      continue;
+    }
+    let near = (-sign(speed) * radius - at) / speed;
+    if near > enter {
+      normal = -sign(speed) * n;
+      enter = near;
+    }
+    leave = min(leave, (sign(speed) * radius - at) / speed);
+  }
+  if enter > leave { discard; }
+  let inst = instances[in.id];
+  let world = vec4f(vec4f(in.local + enter * dir, 1.0) * inst.model, 1.0);
+  let clip = frame.viewProj * world;
+  let g = surface(Varyings(clip, vec4f(normal, 0.0) * inst.model, inst.material, clip, frame.prevViewProj * world));
+  return BoxHit(g.albedo, g.normal, g.velocity, clip.z / clip.w);
+}
+#endif

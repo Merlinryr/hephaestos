@@ -120,7 +120,7 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
       const compact = await Promise.all(entries.map(entryPoint => computePipeline(gpu, {
         label: label(name, entryPoint),
         shader: 'geometry/compact.wgsl',
-        defines: { MAX_LODS: `${MAX_LODS}u` },
+        defines: { VIEW: true, MAX_LODS: `${MAX_LODS}u` },
         layout,
         compute: { entryPoint },
       })))

@@ -198,7 +198,12 @@ fn scan() {
     let n = atomicLoad(&slots[s].count);
     // Views repeat the (mesh, LOD) slots once per view.
     let m = meshes[s % (arrayLength(&meshes) * MAX_LODS) / MAX_LODS];
+#if VIEW
+    // A camera-facing proxy is invalid for a different projection. Keep the same slot but draw its full caster.
+    let lod = select(s % MAX_LODS, 0u, m.lodSize.w < 0.0);
+#else
     let lod = s % MAX_LODS;
+#endif
     slots[s].base = base;
 #if HAS_FIRST_INSTANCE
     args[s] = Args(m.indexCount[lod], n, m.firstIndex[lod], i32(m.baseVertex), base);

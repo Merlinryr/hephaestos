@@ -7,6 +7,7 @@ import { computePipeline, renderPipeline } from '../../gpu/pipeline'
 import { buffer, GrowBuffer } from '../../gpu/resources'
 import { frameLayout } from '../../graph/graph'
 import { MAX_LODS, VERTEX_LAYOUT } from './arena'
+import { BEVEL } from './shapes'
 
 export const ARGS_BYTES = 20
 export const SLOT_BYTES = 8
@@ -70,6 +71,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     compact: Record<'count' | 'cull' | 'scan' | 'scatter', GPUComputePipeline>
     compactLayout: GPUBindGroupLayout
     hzbLayout: GPUBindGroupLayout
+    far: GPURenderPipeline
     draw: GPURenderPipeline
     drawLayout: GPUBindGroupLayout
     empty: GPUBindGroup
@@ -188,7 +190,6 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         colorFormats: Object.values(GBUFFER),
         depthStencilFormat: DEPTH_FORMAT,
       })
-      b.setPipeline(d.draw)
       b.setBindGroup(BIND_GROUP.frame, ctx.frame)
       b.setBindGroup(BIND_GROUP.pass, groups!.draw[p]!)
       b.setBindGroup(BIND_GROUP.material, d.empty)
@@ -198,6 +199,9 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
         if (!mesh)
           return
+        b.setPipeline(m.analyticBox && lod === 1
+          ? d.far
+          : d.draw)
         const slot = mesh * MAX_LODS + lod
         if (s.index)
           b.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * align])
@@ -233,7 +237,9 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       })
       const drawLayout = device.createBindGroupLayout({
         label: label('geometry', 'draw'),
-        entries: [0, 1, 2].map(b => storage(b, GPUShaderStage.VERTEX)),
+        entries: [0, 1, 2].map(b => storage(b, b === 0
+          ? GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT
+          : GPUShaderStage.VERTEX)),
       })
       const slotLayout = device.createBindGroupLayout({
         label: label('geometry', 'slot-index'),
@@ -290,24 +296,31 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       // With `indirect-first-instance` the args carry each slot's base: no group 3.
       if (!gpu.caps.features.has('indirect-first-instance'))
         groupsAt[BIND_GROUP.draw] = slotLayout
-      const draw = await renderPipeline(gpu, {
-        label: label('geometry', 'prepass'),
+      const pipeline = (far: boolean) => renderPipeline(gpu, {
+        label: label('geometry', far ? 'far' : 'prepass'),
+        defines: { BRICK_BEVEL: BEVEL },
         shader: 'geometry/prepass.wgsl',
         layout: device.createPipelineLayout({
           label: label('geometry', 'prepass'),
           bindGroupLayouts: groupsAt,
         }),
         vertex: {
-          entryPoint: 'vs',
+          entryPoint: far ? 'boxVs' : 'vs',
           buffers: [VERTEX_LAYOUT],
         },
         fragment: {
-          entryPoint: 'fs',
+          entryPoint: far ? 'boxFs' : 'fs',
           targets: Object.values(GBUFFER).map(format => ({ format })),
         },
-        primitive: { cullMode: 'back' },
+        primitive: {
+          cullMode: far ? 'none' : 'back',
+        },
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: DEPTH_COMPARE },
       })
+      const [draw, far] = await Promise.all([
+        pipeline(false),
+        pipeline(true),
+      ])
       // `use()` restores too: the same device keeps last frame's visible flags.
       const same = dev?.gpu.device === device
       const per = (name: 'visible' | 'rank' | 'ids') => same
@@ -322,6 +335,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         compactLayout,
         hzbLayout,
         draw,
+        far,
         drawLayout,
         empty: device.createBindGroup({
           label: label('geometry', 'empty'),
