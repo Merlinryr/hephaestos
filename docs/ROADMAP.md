@@ -1,30 +1,34 @@
-# Roadmap
+# Hephaestos roadmap
 
-| | |
-|---|---|
-| **Updated** | 2026-12-16 |
-| **Goal** | Hephaestos: a proprietary, lightweight WebGPU + TypeScript + Rust engine for web experiments and interactive experiences, built for full control over complex effects and agentic work. Lightweight: small bundle, few dependencies, low CPU overhead. 120 fps on desktop, 60 fps on mobile, any WebGPU device, full debug tooling, agent-friendly, rendering modeled on [Tiny Glade](research/2026-12-16_TINY_GLADE_RENDERER.md). |
-| **Architecture** | [research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md](research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md) |
+Updated 2026-12-17 · [Architecture](research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md) · [Acceptance and budgets](ACCEPTANCE.md) · [Research atlas](research/README.md) · [Human and agent workflow](WORKFLOW.md)
 
-Status: `Planned` · `In progress` · `Done` · `Dropped`. Each milestone has a record in [milestones/](milestones/) named `M0X_MILESTONE_TITLE.md`.
+**Build a lightweight, proprietary WebGPU engine for art-directed interactive worlds, websites and rendering experiments.** A designer should be able to tune a scene by eye and an agent should be able to replay the same change, inspect its intermediate results and measure its cost.
 
-## Assumptions (flippable; changing one reopens M01)
-- **A1:** TypeScript makes every WebGPU call. Rust/wasm (raw C ABI) owns heavy CPU data. Alternative: Rust renders through wgpu-in-wasm.
-- **A2:** WebGPU only, with no WebGL2 fallback.
-- **A3:** Reference devices (owner to confirm in M14):
-  - **Desktop-mid:** RTX 3060 / RX 6600 class, 1080p, Chrome.
-  - **Laptop-iGPU:** Iris Xe / Radeon 780M, 1080p output.
-  - **Apple:** M1, Safari 26, Retina output.
-  - **Phone:** Snapdragon 8 Gen 2 Chrome and iPhone 15 Safari 26.
-  - "120 fps" means frame work (main-thread CPU + GPU) ≤ 8.33 ms, measured by the profiler. Browsers may cap presentation below 120 Hz (Safari often does); that does not fail the target. Desktop (Desktop-mid, Apple, Laptop-iGPU): 120 fps, i.e. ≤ 8.33 ms. Mobile (Phone): 60 fps, i.e. ≤ 16.6 ms. Dynamic resolution and quality tiers hold both.
+Borrow procedural detail and economical rendering from [Tiny Glade](research/2026-12-16_TINY_GLADE_RENDERER.md). Use [Ocarina of Time for Switch 2](https://www.nintendo.com/us/whatsnew/the-legend-of-zelda-40th-anniversary-celebration-revealed-in-new-nintendo-direct-presentation/) as a visual reference for readable silhouettes, atmosphere, expressive color and the transition from intimate interiors to expansive landscapes. Create original scenes. The Zelda reference implies no knowledge of its renderer.
+
+## Start here
+
+1. **Close the evidence gaps.** Inspect open checks in M01–M06. Reproduce M03 scene update costs and M06 V4 with the current build. Start M14a now. An implementation checkbox alone cannot close a milestone.
+2. **Prove two small applications.** Build a lit cottage with M07 and a transparent, on-demand website canvas with M24. Start M25 with one loadable asset. Compare their actual imports and allocations. The website must be able to omit the world renderer.
+3. **Make experiments cheap.** Start M15 on the M05 debug scene. Compare a brick wall against SilPOM and distant proxies, then a pointer-driven particle field against a fluid-driven field. Keep a simple baseline in every comparison.
+4. **Build the full scene incrementally.** Add shadows, ambient occlusion, foliage and fog before pricing hybrid GI, ice and cinematic effects together. Run M14b after each integration. M14c certifies named presets on named devices.
+
+## Decisions and assumptions
+
+- **A1** TypeScript owns WebGPU, the scene and public API. Rust/WASM worker jobs process bulk data. WGSL owns parallel simulation and rendering. Change the boundary only with measurements including transfers.
+- **A2** WebGPU only. Websites keep meaningful HTML and an optional poster when WebGPU is unavailable. The playground explains the failure. No second renderer.
+- **A3** [Device and quality targets](ACCEPTANCE.md) are provisional until M14a records owner confirmation. Desktop-mid aims for 120 fps, integrated, Apple and flagship phones for 60, constrained devices for 30. A faster preset is a stretch goal. Record throughput, presentation and visual quality separately.
+- Changes to A1–A3 require a dated decision and review of affected contracts. Reopen M01 only for foundation changes.
 
 ## Milestones
+
+Each record owns its state, requirements (R), verification (V), owner validation (VA) and dated evidence. This table mirrors the records. Planned · In progress · Done · Dropped. Numbers are stable identifiers, independent of delivery order.
 
 | # | Milestone | State | Record |
 |---|---|---|---|
 | M01 | Foundations and contracts | In progress | [M01](milestones/M01_FOUNDATIONS.md) |
 | M02 | GPU core | In progress | [M02](milestones/M02_GPU_CORE.md) |
-| M03 | Rust data core | Planned | [M03](milestones/M03_RUST_CORE.md) |
+| M03 | Scene core and Rust jobs | In progress | [M03](milestones/M03_RUST_CORE.md) |
 | M04 | Frame graph and loop | In progress | [M04](milestones/M04_FRAME_GRAPH.md) |
 | M05 | Debug toolkit and agent API | In progress | [M05](milestones/M05_DEBUG_TOOLKIT.md) |
 | M06 | GPU-driven geometry | In progress | [M06](milestones/M06_GPU_DRIVEN_GEOMETRY.md) |
@@ -41,51 +45,51 @@ Status: `Planned` · `In progress` · `Done` · `Dropped`. Each milestone has a 
 | M17 | Octahedral impostors | Planned | [M17](milestones/M17_OCTAHEDRAL_IMPOSTORS.md) |
 | M18 | Dynamic cluster LOD | Planned | [M18](milestones/M18_CLUSTER_LOD.md) |
 | M19 | Neural rendering | Planned | [M19](milestones/M19_NEURAL_RENDERING.md) |
+| M20 | Silhouette parallax occlusion mapping | Planned | [M20](milestones/M20_SILHOUETTE_POM.md) |
+| M21 | GPU particles and spatial hashing | Planned | [M21](milestones/M21_GPU_PARTICLES.md) |
+| M22 | Fluid simulation | Planned | [M22](milestones/M22_FLUID_SIMULATION.md) |
+| M23 | Physics and constraints | Planned | [M23](milestones/M23_PHYSICS.md) |
+| M24 | Web integration and lifecycle | Planned | [M24](milestones/M24_WEB_INTEGRATION.md) |
+| M25 | Asset streaming and residency | Planned | [M25](milestones/M25_ASSET_RESIDENCY.md) |
 
-```mermaid
-graph LR
-  M01 --> M02 & M03
-  M02 --> M04
-  M03 --> M05 & M06
-  M04 --> M05 & M06
-  M06 --> M07
-  M07 --> M08 & M12
-  M08 --> M09 & M10 & M13
-  M03 --> M09
-  M09 --> M11
-  M13 --> M11
-  M08 & M09 & M10 & M11 & M12 & M13 --> M14
-  M05 --> M15
-  M07 & M15 --> M16 & M17 & M19
-  M06 & M15 --> M18
-  M09 -.-> M19
-```
+## Execution order
 
-Two tracks. **Track A** (M01–M14) is the production renderer. **Track B** (M15 lab, then M16–M19 experiments) starts once M05 is done and runs beside it. Experiments never block Track A; only graduated ones join the M14 gate. New techniques (e.g. other GI methods against M09) are added as new experiment milestones the same way.
-
-**Waves** (milestones in one wave run in parallel):
-
-| Wave | Milestones | Why |
+| Track | Entry point | Next decisions |
 |---|---|---|
-| W0 | M01 | Contracts first, one agent, no parallelism |
-| W1 | M02 ∥ M03 | TS GPU layer and Rust core share only the generated layout |
-| W2 | M04 | Everything renders through the graph |
-| W3 | M05 ∥ M06 | Debug tools verify everything after this |
-| W4 | M07 ∥ M15 | The G-buffer is the shared input of all lighting; the lab only needs debug tools |
-| W5 | M08 ∥ M12 ∥ M16 ∥ M17 ∥ M18 ∥ M19 | Disjoint passes; experiments live in their own folders |
-| W6 | M09 ∥ M10 ∥ M13 | All need sun visibility from M08, nothing from each other |
-| W7 | M11 | Ice reuses the M09 BVH; water uses M13 fog |
-| W8 | M14 | Gate on real devices |
+| Core | M01 → M02 → M04, with M03 after M01 | M03 + M04 unlock M05 and M06. Start M24 on the loop, M25 on the asset path. M14a uses M04 profiling. |
+| Renderer | M06 → M07 → M08 | M12 can start after M07. M08 unlocks M09, M10 and M13. M09 + M13 unlock M11. M14c checks the integrated release. |
+| Laboratory | M05 → M15 | M21 → M22, independently M23. M07 enables M20, M16, M17 and M19 prototypes with M15. M18 needs M06 and M15. See records for full prerequisites. |
 
-## Swarm protocol
+A working, tested interface unlocks downstream prototypes while upstream validation remains open. Record the interface and outstanding checks. Final integration needs the listed dependencies. M16 needs M09 and M10, M17 needs M08 and M10, and the M19 cache needs M09. No experiment blocks the base renderer. Graduated features join M14b and the presets that ship them.
+
+## Reference scenes
+
+These are creative briefs. Existing fixtures are named in backticks. A proposed scene becomes a test only when its record links a reproducible fixture.
+
+| Original scene | Question | First evidence |
+|---|---|---|
+| Cottage | Can warm window light and cool shadow separate rooms at dusk? | M07 cottage, M09 wall deletion, M20 grazing brick edges |
+| Lost Forest | Do tree crowns remain readable in motion and mist? | M10 forest, M17 orbit and shadow crossover |
+| Sunken Temple | Does water preserve submerged detail and believable depth? | M11 shore disocclusion, M13 sun shafts |
+| Windmill | Can cloth and machinery share a stable clock? | M23 pinned cloth and collision replay |
+| Observatory | Can fine silhouettes survive layered glass? | M16 glass grid and overlapping windows |
+| Floating Islands | Does distant geometry scale with visible detail? | M18 camera sweep, compare with `bricks-1m` stress test |
+| Alchemist | Can one field drive ink and suspended dust? | M21–M22 seeded pointer replay |
+| Gallery | Can the page remain usable before, during and after GPU work? | M24–M25 navigation, unsupported browser and cold load |
+
+## Ownership and parallel work
+
+For solo work the same person can perform each role. When coordinating multiple contributors, agree on ownership before editing.
 
 ### Roles
 - **Lead (1):** owns this file, `schema/`, `tools/`, root config and every `index.ts` public surface. It splits a milestone into lanes, merges lane branches, and is the only one who changes a contract.
 - **Lane worker (1 per lane):** works in its own worktree on branch `m0X/<lane>` and touches only its lane's paths.
-- **Reviewer:** runs `/ponytail-review` or `/code-review` on each lane branch before merge.
+- **Reviewer:** reviews correctness, scope and regressions on each lane branch before merge.
 - **Verifier:** runs the milestone's V items on the merged branch and ticks them, with output quoted in the Log.
 
 ### Lanes and owned paths
+
+Skill names are optional reading aids when installed. The linked contracts and evidence requirements stand on their own. Coordinate cross-lane work explicitly. M24 needs core, GPU and playground changes. M25 needs geometry, GPU, graph and build tooling. M23 worker code belongs to the Rust lane.
 Requirement tags (`[gpu]`, `[rust]`…) in each milestone map to these lanes. A requirement touching two lanes is split by the lead before work starts. `render/…` means `packages/engine/src/render/…`; `shaders/…` means `packages/engine/shaders/…`.
 
 | Lane | Owned paths | Load skills |
@@ -108,41 +112,23 @@ Requirement tags (`[gpu]`, `[rust]`…) in each milestone map to these lanes. A 
 | `exp-<name>` | `packages/engine/src/experiments/<name>/`, `shaders/experiments/<name>/`, its research note (`exp-neural` also `tools/neural/`) | per milestone |
 
 ### Rules for every agent
-1. Read [CLAUDE.md](../CLAUDE.md), the architecture note §3–§4, and your milestone. Read the Tiny Glade note sections cited by your requirements, and only those.
+1. Read [the workflow](WORKFLOW.md), [CLAUDE.md](../CLAUDE.md), the architecture note §3–§4, and your milestone. Read the Tiny Glade note sections cited by your requirements, and only those.
 2. Touch only your lane's paths. If you need a change elsewhere, stop and report it to the lead with the exact diff you need.
 3. Never edit generated files (`*.gen.ts`, `layout.rs`, `layout.wgsl`). Change `schema/layouts.json` through the lead.
 4. Add no dependency without the lead's approval. Default answer: write the 50 lines. The engine is proprietary: only permissive licences (MIT, Apache-2.0, BSD, Zlib, ISC); no GPL/LGPL/AGPL, and no code copied from repos without a licence. Record the licence with the approval.
 5. Every new pass: a `label` on every GPU object, a budget entry in the profiler, an `__heph` toggle, a golden scene.
 6. Every optional WebGPU feature you use needs a tested fallback path (`pnpm test:gpu --caps=min`).
-7. Finish with `pnpm check` green, your R items ticked, and one Log line in the milestone: date, lane, what changed, command output summary.
-8. If blocked for more than one try on the same error, stop, write what you tried in the Log, and hand back.
+7. For documentation changes run `node tools/check-docs.mjs`. For implementation work finish with `pnpm check` green, your R items ticked, and one Log line in the milestone: date, lane, what changed, command output summary.
+8. When blocked, isolate the failure, record attempted fixes and identify the remaining dependency. Continue independent checks.
 9. Never run `test:gpu --update`. Only the lead or verifier updates goldens, with the diff PNGs attached to the Log.
 10. Goldens run on SwiftShader: use the `-golden` scene variants (≤ 20k instances). Full-size scenes are for `bench` only.
-11. Bench V items run on the `dev` profile, with budgets scaled by its factor (`bench/profiles.json`). Numbers on the A3 reference devices are owner-checked (VA and M14).
-12. Missing WebGPU feature? Build it (architecture D12): find the paper or talk that solves it, write a `/research` note citing it, implement behind a capability check, and keep the native path for when the browser gains the feature.
+11. Follow [acceptance](ACCEPTANCE.md) for all budget and image checks. A development run is diagnostic until its profile and measurement method are verified.
+12. For a missing GPU feature, compare a portable approximation, a lower tier and omission. Document cost and choose the simplest acceptable path. See architecture D12.
 
-### Default thresholds (apply when a V item names none)
-- Golden match: mean absolute difference ≤ 0.5% and ≤ 0.1% of pixels off by more than 8/255.
-- "Within tolerance" between two render paths (e.g. `--caps=min` vs. full): the golden match rule.
-- Reference comparisons (GI, DoF): mean relative luminance error ≤ 5%.
-- Temporal stability: mean frame-to-frame delta on a static camera ≤ 1/255.
+## Definition of done
 
-### Commands (created in M01; every V item uses them)
-| Command | Does | Pass signal |
-|---|---|---|
-| `pnpm check` | typecheck + lint + Vitest + `cargo test` + layouts up to date | exit 0 |
-| `pnpm test:gpu` | Playwright headless Chromium, WebGPU on, golden-image diff | exit 0; diffs in `tests/golden/out/` |
-| `pnpm bench <scene>` | N frames, timestamp queries, writes `bench/<scene>.json` (median/p95 per pass) | under budget for the resolved tier |
-| `pnpm verify` | check + size + test:gpu (CI entry) | exit 0 |
-| `pnpm caps` | dumps this browser's WebGPU features and limits to `bench/caps/` | file written |
-| `pnpm size` | gzip sizes of engine JS and wasm | engine core ≤ 60 KB, debug ≤ 30 KB (lazy), wasm ≤ 200 KB |
-| `pnpm dev` / launch `web` | Playground on :8080 with COOP/COEP | page loads, `__heph.state().status === 'running'` |
+Complete R and V with evidence, obtain owner VA, run the applicable [checks](WORKFLOW.md), link retained results in the record and update both states. Record blockers explicitly. A negative research result can close as Dropped with evidence and a revisit condition. Only promoted features enter shipping presets.
 
-### Definition of done (a milestone)
-- All R and V items ticked. VA items ticked by the owner.
-- `pnpm check`, `pnpm test:gpu`, `pnpm size` green on the merged branch.
-- `pnpm bench` results for the milestone's scenes appended to its Log.
-- The state here and in the record set to `Done`.
+## Scope boundary
 
-## Out of scope (until a milestone adds it)
-Physics, audio, networking, skinned animation, a UI framework, an editor, WebGL fallback, XR, HDR output. Open-sourcing the engine.
+Optional physics and simulation belong in the lab. Audio, networking, skeletal animation, a general editor, UI framework, WebGL fallback, XR and HDR output need separate proposals. Keep the engine proprietary. [Future research](research/README.md) carries no delivery commitment.

@@ -26,6 +26,10 @@ Lanes: `geo` (R1–R9, R12, R13), `rust` (R10), `test` (R11). Runs in parallel w
 - [x] R12 [geo]: G-buffer output. The geometry pass writes the M07 R1 layout from the start; the layout is frozen as `GBUFFER` in `gpu/conventions.ts` (M07 R1, done). M05's `normals` and `depth` views read it until M07 lands.
 - [x] R13 [geo]: Multi-view culling: cull and draw take N views (main camera + up to 4 shadow cascades), each with its own indirect slot range. HZB only for the main view; others frustum-only. M08 uses this without editing `render/geometry/`.
 
+## Performance investigation
+
+V4 remains open. The 2026-12-17 R5 log measured 1–1.7 ms for culling plus HZB and about 6–7 ms for draws on an earlier dev build. Reproduce before attributing the cost to the current implementation. Compare no-draw compaction, full geometry, merged distant walls and real LODs on both a still view and a moving path. Record live, tested and drawn counts, triangles, covered pixels and full frame time. Keep the 1M stress fixture intact. Feed the representation study to [M20](M20_SILHOUETTE_POM.md) and [M17](M17_OCTAHEDRAL_IMPOSTORS.md) without making either a prerequisite.
+
 ## Verification (built right)
 - [x] V1: `pnpm test:gpu` goldens: `bricks-occlusion-golden` with and without `--caps=min` match each other and the reference.
 - [x] V2: In `bricks-occlusion`, `stats().drawn` < 5% of instances behind the wall. Turning the camera 180° and back shows no popping in the 2-frame capture diff.
@@ -35,7 +39,7 @@ Lanes: `geo` (R1–R9, R12, R13), `rust` (R10), `test` (R11). Runs in parallel w
 - [x] V6: A `.glb` from `tests/assets/` imports and renders, matching golden.
 
 ## Validation (built the right thing)
-- [ ] VA1: Owner flies through `bricks-1m` on Desktop-mid and Apple and sees no popping or flicker at 120 fps.
+- [ ] VA1: Owner flies through `bricks-1m` on Desktop-mid and Apple and sees no popping or flicker at each [profile target](../ACCEPTANCE.md).
 - [ ] VA2: Owner checks with the overlay that culling numbers make sense while moving.
 
 ## Log
