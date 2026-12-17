@@ -1,0 +1,9 @@
+{
+  "clear": [0, 0, 0, 1],
+  "passes": ["geometry.cull", "debug.deferred", "basic.post"],
+  "sun": { "direction": [0.5, 1, 0.15], "intensity": 2.5 },
+  "camera": { "mode": "orbit", "target": [0, 0.15, 0], "yaw": 0.55, "pitch": -0.35, "distance": 3.2 },
+  "entities": [],
+  "glb": { "asset": "roof.glb", "materials": { "terracotta": "#ce6747" } },
+  "golden": {}
+}

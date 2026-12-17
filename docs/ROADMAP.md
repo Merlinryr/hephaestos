@@ -27,7 +27,7 @@ Status: `Planned` · `In progress` · `Done` · `Dropped`. Each milestone has a 
 | M03 | Rust data core | Planned | [M03](milestones/M03_RUST_CORE.md) |
 | M04 | Frame graph and loop | In progress | [M04](milestones/M04_FRAME_GRAPH.md) |
 | M05 | Debug toolkit and agent API | In progress | [M05](milestones/M05_DEBUG_TOOLKIT.md) |
-| M06 | GPU-driven geometry | Planned | [M06](milestones/M06_GPU_DRIVEN_GEOMETRY.md) |
+| M06 | GPU-driven geometry | In progress | [M06](milestones/M06_GPU_DRIVEN_GEOMETRY.md) |
 | M07 | Deferred shading and display | Planned | [M07](milestones/M07_DEFERRED_SHADING.md) |
 | M08 | Sun shadows | Planned | [M08](milestones/M08_SHADOWS.md) |
 | M09 | Global illumination | Planned | [M09](milestones/M09_GLOBAL_ILLUMINATION.md) |

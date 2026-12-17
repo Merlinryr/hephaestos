@@ -328,6 +328,49 @@ for (const [flags, caps, run] of [
   check(lods.every(l => l.lod === l.expected) && new Set(lods.map(l => l.lod)).size === 3, `[${run}] LOD follows the thresholds`, lods.map(l => `${l.size.toFixed(3)} → ${l.lod}`).join(', '))
   // The three LODs share one index range: drawn from LOD 1 and 2 slots, the depth still equals the solids'.
   await sameDepth(page, `[${run}] LOD 1 and 2 are drawn`)
+  await page.close()
+
+  // Magnify the bevel at 200 m. The caster must stay the full mesh even with the proxy selected.
+  const brick = await b.open({
+    scene: 'brick-bevel',
+    brickLod: 1,
+    caps,
+    passes: 'debug.solids-ref,geometry.cull,geometry.views-test,debug.deferred,basic.post',
+  }, { width: 301, height: 173 })
+  const bevel = await brick.evaluate(async () => {
+    __heph.clock.reset()
+    let covered = 0
+    let mismatches = 0
+    let error = 0
+    let caster = 0
+    for (const yaw of [-0.5, 0, 2.4, -2.4]) {
+      __heph.camera.set({ yaw })
+      __heph.step(2)
+      const { values: ref } = await __heph.read('solids.depth')
+      const { values: depth } = await __heph.read('depth')
+      const { values: view } = await __heph.read('views.depth', 0, 0)
+      ref.forEach((v, i) => {
+        if (view[i] !== v)
+          caster++
+        if (!v !== !depth[i]) {
+          mismatches++
+        }
+        else if (v) {
+          covered++
+          error = Math.max(error, Math.abs(v - depth[i]) / v)
+        }
+      })
+    }
+    return {
+      covered,
+      mismatches,
+      error,
+      caster,
+      far: (await __heph.culling()).includes(2),
+    }
+  })
+  check(bevel.far && bevel.covered > 10000 && bevel.mismatches <= bevel.covered * 0.001 && bevel.error < 0.0001 && !bevel.caster, `[${run}] analytic depth vs full brick, four angles and full caster`, JSON.stringify(bevel))
+  await brick.close()
 
   // Behind the big wall, little is drawn and nothing visible is missing. The full scene only on the real adapter.
   for (const scene of run === 'real adapter'

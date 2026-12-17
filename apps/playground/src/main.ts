@@ -1,6 +1,6 @@
 import type { Camera, EntityJson, FrameUniforms, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { brickMeshes, cameraUniforms, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import { brickMeshes, cameraUniforms, chamferedBrick, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -11,6 +11,8 @@ interface SceneFile {
   sun?: Sun
   seed?: number
   entities?: EntityJson[]
+  glb?: { asset: string, materials: Record<string, string | number> }
+  brick?: [number, number, number]
   /** Procedural generation jobs run at load in workers (M06 R10). */
   procgen?: { job: 'bricks', args: WallDesc }[]
 }
@@ -115,6 +117,31 @@ if (!file) {
 }
 else {
   addPrimitives(world.meshes)
+  if (file.brick) {
+    const lod = params.get('brickLod')
+    const threshold = lod === '0'
+      ? 0
+      : lod === '1'
+        ? 2
+        : undefined
+    world.meshes.add(chamferedBrick(file.brick, threshold), 'brick')
+  }
+  if (file.glb) {
+    const assets = import.meta.glob('../../../tests/assets/*.glb', { query: '?url', import: 'default' })
+    const { asset, materials } = file.glb
+    const url = await assets[`../../../tests/assets/${asset}`]?.()
+    if (typeof url !== 'string')
+      throw new TypeError(`Unknown GLB asset ${asset}`)
+    const parts = parseGlb(await (await fetch(url)).arrayBuffer(), (key = 'default') => {
+      if (!Object.hasOwn(materials, key))
+        throw new Error(`Unknown GLB material ${key}`)
+      return packColor(materials[key])
+    })
+    loadEntities(world.scene, parts.map(({ geometry, mesh, primitive, material }) => ({
+      mesh: world.meshes.add(geometry, `${asset}/${mesh}/${primitive}`),
+      material,
+    })))
+  }
   loadEntities(world.scene, file.entities ?? [], world.meshes.names)
   if (file.procgen?.length) {
     const jobs = createJobs()
