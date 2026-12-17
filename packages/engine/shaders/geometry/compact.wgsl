@@ -11,6 +11,8 @@ const LIVE = 0u;
 const FRUSTUM = 1u;
 const OCCLUSION = 2u;
 const DRAWN = 3u;
+// `rank` packs the slot above the rank when slots fit in 10 bits (ranks stay below the 2^22 dispatch cap), so scatter skips the instance.
+const RANK_BITS = 22u;
 
 struct Slot {
   count: atomic<u32>,
@@ -92,6 +94,14 @@ fn append(l: u32, slot: u32) -> u32 {
   return select(NONE, bases[first] + before, slot != NONE);
 }
 
+fn packed() -> bool {
+  return arrayLength(&slots) < 1024u;
+}
+
+fn rankOf(slot: u32, r: u32) -> u32 {
+  return select(r, (slot << RANK_BITS) | r, packed() && r != NONE);
+}
+
 @compute @workgroup_size(64)
 fn count(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
   let i = g.x;
@@ -103,7 +113,7 @@ fn count(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_inde
   }
   let r = append(l, slot);
   if valid {
-    rank[i] = r;
+    rank[i] = rankOf(slot, r);
   }
 }
 
@@ -201,7 +211,7 @@ fn cull(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
   }
   let r = append(l, slot);
   if valid {
-    rank[i] = r;
+    rank[i] = rankOf(slot, r);
   }
 }
 
@@ -234,8 +244,14 @@ fn scan() {
 @compute @workgroup_size(64)
 fn scatter(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
-  if i < arrayLength(&rank) && rank[i] != NONE {
-    ids[slots[slotOf(i)].base + rank[i]] = i;
+  if i >= arrayLength(&rank) || rank[i] == NONE {
+    return;
+  }
+  let r = rank[i];
+  if packed() {
+    ids[slots[r >> RANK_BITS].base + (r & ((1u << RANK_BITS) - 1u))] = i;
+  } else {
+    ids[slots[slotOf(i)].base + r] = i;
   }
 }
 
