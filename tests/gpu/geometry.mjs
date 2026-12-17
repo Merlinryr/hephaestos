@@ -1,4 +1,4 @@
-// pnpm test:geo: M06 R4–R6 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
+// pnpm test:geo: M06 R4–R6, R12 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
 // SwiftShader grants 4 storage textures either way; a real GPU usually grants 8, which takes the 5-levels-per-dispatch path.
 import { launch } from '../../tools/browser.mjs'
 
@@ -21,10 +21,23 @@ function reduce(src, w, h, W, H) {
   })
 }
 
-// Final `geometry.depth` (pass 1, then pass 2 on top) equals the solids' depth: nothing visible was culled.
+// Every page draws the scene's geometry and, as an exact reference, the solids' depth into `solids.depth`.
+const open = (b, scene, caps) => b.open({ scene, caps, passes: 'debug.solids-ref,geometry.cull,debug.deferred,basic.post' }, { width: 301, height: 173 })
+const GBUFFER = ['gbuffer.albedo', 'gbuffer.normal', 'gbuffer.velocity']
+// One read at a time: each records its own frame.
+function gbuffer(page) {
+  return page.evaluate(async (names) => {
+    const out = []
+    for (const n of names) out.push((await __heph.read(n)).values)
+    return out
+  }, GBUFFER)
+}
+const runs = {}
+
+// Final geometry `depth` (pass 1, then pass 2 on top) equals the solids' depth: nothing visible was culled.
 async function sameDepth(page, name, extra = '') {
-  const depth = await page.evaluate(() => __heph.read('depth'))
-  const geo = await page.evaluate(() => __heph.read('geometry.depth'))
+  const depth = await page.evaluate(() => __heph.read('solids.depth'))
+  const geo = await page.evaluate(() => __heph.read('depth'))
   const diff = Math.max(...depth.values.map((v, i) => Math.abs(v - geo.values[i])))
   const covered = geo.values.filter(v => v > 0).length / geo.values.length
   check(!extra && diff === 0 && covered > 0.2, `${name}: geometry depth equals the solids' depth`, extra || `max diff ${diff}, ${(covered * 100).toFixed(1)}% covered`)
@@ -37,7 +50,7 @@ for (const [flags, caps, run] of [
   [[], 'full', 'real adapter'],
 ]) {
   const b = await launch(flags)
-  const page = await b.open({ scene: 'bricks-wall', caps }, { width: 301, height: 173 })
+  const page = await open(b, 'bricks-wall', caps)
   const $ = (fn, arg) => page.evaluate(fn, arg)
   await $(() => {
     __heph.clock.reset()
@@ -55,6 +68,21 @@ for (const [flags, caps, run] of [
 
   // Pass 1 then pass 2 draw every visible instance: their depth is the solids' depth, so nothing visible was culled.
   const pre = await sameDepth(page, `[${run}] bricks-wall`)
+
+  // R12: the G-buffer covers exactly the drawn depth.
+  const [albedo] = await gbuffer(page)
+  const covered = pre.values.map(v => v > 0)
+  const mismatch = covered.filter((c, i) => c !== (albedo[i * 4 + 3] > 0)).length
+  check(!mismatch, `[${run}] G-buffer coverage equals depth coverage`, `${mismatch} texels differ`)
+  // The normals view reads the G-buffer here (debug-room, without one, keeps the depth path its goldens cover).
+  const normalsView = await $(async () => {
+    await __heph.view('normals')
+    __heph.step()
+    const pass = __heph.graph().passes.find(p => p.name === 'view.normals')
+    await __heph.view('lit')
+    return pass?.reads ?? []
+  })
+  check(normalsView.some(r => r.startsWith('gbuffer.normal')), `[${run}] normals view reads the G-buffer`, normalsView.join(', '))
 
   // Every HZB texel is the min of its footprint, at every level.
   const { size, bytes } = graph.resources.hzb
@@ -109,7 +137,7 @@ for (const [flags, caps, run] of [
     }
   })
   const [before, same] = await $(async ({ camera }) => {
-    const before = (await __heph.read('geometry.depth')).values
+    const before = (await __heph.read('depth')).values
     __heph.scene.spawn({
       mesh: globalThis.tetra(1),
       transform: {
@@ -118,7 +146,7 @@ for (const [flags, caps, run] of [
         scale: 1,
       },
     })
-    const same = (await __heph.read('geometry.depth')).values
+    const same = (await __heph.read('depth')).values
     __heph.scene.undo()
     return [
       before.length,
@@ -126,6 +154,86 @@ for (const [flags, caps, run] of [
     ]
   }, { camera })
   check(same > before * 0.01, `[${run}] a new instance is drawn by pass 2 in its first frame`, `${same} texels changed`)
+
+  // R12: a quad facing the camera at the screen centre, of a known colour: albedo, normal, and velocity still then panning.
+  const quad = await $(async ({ camera, GBUFFER }) => {
+    const dir = camera.target.map((t, i) => t - camera.position[i])
+    const len = Math.hypot(...dir)
+    const n = dir.map(v => -v / len)
+    const right = [-dir[2], 0, dir[0]].map(v => v / Math.hypot(dir[0], dir[2]))
+    const up = [n[1] * right[2] - n[2] * right[1], n[2] * right[0] - n[0] * right[2], n[0] * right[1] - n[1] * right[0]]
+    const c = globalThis.at(camera, 1.5, 0)
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].flatMap(([a, b]) => c.map((v, i) => v + (right[i] * a + up[i] * b) * 0.3))
+    // Both windings: back faces are culled, so exactly one triangle pair draws, with the normal facing the camera.
+    const mesh = __heph.scene.addMesh({
+      positions: Float32Array.from(corners),
+      normals: Float32Array.from({ length: 12 }, (_, i) => n[i % 3]),
+      lods: [
+        Uint32Array.of(0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2),
+      ],
+    })
+    const rgb = [200, 120, 40]
+    __heph.scene.spawn({
+      mesh,
+      material: rgb[0] | rgb[1] << 8 | rgb[2] << 16 | 255 << 24,
+      transform: {
+        pos: [0, 0, 0],
+        rot: [0, 0, 0, 1],
+        scale: 1,
+      },
+    })
+    __heph.step()
+    __heph.step()
+    const { width, height } = await __heph.read('depth')
+    const center = Math.floor(height / 2) * width + Math.floor(width / 2)
+    const at = async () => {
+      const out = []
+      for (const [k, g] of GBUFFER.entries()) {
+        const n = [4, 4, 2][k]
+        out.push((await __heph.read(g)).values.slice(center * n, (center + 1) * n))
+      }
+      return out
+    }
+    const still = await at()
+    __heph.camera.set({
+      position: camera.position.map((p, i) => p + right[i] * 0.05),
+      target: camera.target.map((p, i) => p + right[i] * 0.05),
+    })
+    // The read renders the first frame after the pan.
+    const panned = (await __heph.read('gbuffer.velocity')).values.slice(center * 2, center * 2 + 2)
+    __heph.camera.set(camera)
+    __heph.scene.undo()
+    __heph.step()
+    return { n, rgb, still, panned }
+  }, { camera, GBUFFER })
+  {
+    const lin = (c) => {
+      c /= 255
+      return c <= 0.04045
+        ? c / 12.92
+        : ((c + 0.055) / 1.055) ** 2.4
+    }
+    const [alb, nrm, vel] = quad.still
+    const albedoOk = quad.rgb.every((c, i) => Math.abs(alb[i] - lin(c)) <= 1 / 255) && alb[3] === 1
+    const [ex, ey] = [nrm[0], nrm[1]].map(v => v / 65535 * 2 - 1)
+    let d = [ex, ey, 1 - Math.abs(ex) - Math.abs(ey)]
+    const t = Math.max(-d[2], 0)
+    d = [d[0] + (d[0] >= 0
+      ? -t
+      : t), d[1] + (d[1] >= 0
+      ? -t
+      : t), d[2]]
+    const l = Math.hypot(...d)
+    const err = Math.max(...d.map((v, i) => Math.abs(v / l - quad.n[i])))
+    check(albedoOk && err < 1e-3 && nrm[2] === 32768 && nrm[3] === 0, `[${run}] G-buffer albedo, normal, roughness and id of a known quad`, `albedo ${alb.map(v => v.toFixed(3))}, normal error ${err.toExponential(1)}`)
+    const [px, py] = quad.panned
+    check(vel[0] === 0 && vel[1] === 0 && px < 0 && Math.abs(py) < Math.abs(px) * 0.1, `[${run}] velocity 0 when still, towards the left when panning right`, `still ${vel}, panned ${px.toExponential(2)}, ${py.toExponential(2)}`)
+  }
 
   // A small tetrahedron 6 m away behind a large one 3 m away is culled; undoing the occluder draws it again in that frame.
   const [occluded, uncovered] = await $(async ({ camera }) => {
@@ -199,8 +307,16 @@ for (const [flags, caps, run] of [
   for (const scene of run === 'real adapter'
     ? ['bricks-occlusion-golden', 'bricks-occlusion']
     : ['bricks-occlusion-golden']) {
-    const p = await b.open({ scene, caps }, { width: 301, height: 173 })
+    const p = await open(b, scene, caps)
     await p.evaluate(() => [1, 2, 3].forEach(() => __heph.step()))
+    // R12: no draw-order dependence. A still frame rewrites the same G-buffer, whichever pass and atomic rank drew each id.
+    const g1 = await gbuffer(p)
+    await p.evaluate(() => __heph.step())
+    const g2 = await gbuffer(p)
+    const changed = g1.map((g, k) => g.filter((v, i) => v !== g2[k][i]).length)
+    check(changed.every(c => !c), `[${run}] ${scene}: G-buffer identical across still frames`, `changed ${changed.join(', ')}`)
+    if (scene === 'bricks-occlusion-golden')
+      runs[run] = g2
     const flags = await p.evaluate(() => __heph.culling())
     const drawn = flags.filter(Boolean).length
     // The golden variant hides a smaller share: 4 short walls behind a 10 m one.
@@ -216,4 +332,8 @@ for (const [flags, caps, run] of [
   await b.close()
 }
 check(paths.size === 2, 'R6: both indirect draw paths ran', [...paths].join(', '))
+// Same rasterizer, other draw path: the G-buffers match bit for bit.
+const [full, min] = [runs.swiftshader, runs['swiftshader min']]
+const differ = full.map((g, k) => g.filter((v, i) => v !== min[k][i]).length)
+check(differ.every(d => !d), 'R12: bricks-occlusion-golden G-buffer equal on both draw paths', `differ ${differ.join(', ')}`)
 process.exit(failed ? 1 : 0)

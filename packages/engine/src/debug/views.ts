@@ -1,8 +1,9 @@
 import type { Pass } from '../graph'
 import type { SceneGpu } from '../scene/gpu'
+import type { Sun } from './solids'
 import { HDR_FORMAT } from '../gpu'
 import { createSamplePass } from './sample-pass'
-import { createDebugSolids } from './solids'
+import { createDebugSolids, DEFAULT_SUN } from './solids'
 import { createWireframe } from './wireframe'
 
 const SHADER = 'debug/view.wgsl'
@@ -20,11 +21,35 @@ function visualize(mode: string, fragment: string): Pass {
   })
 }
 
+/** M06 R12: the G-buffer into `hdr`, lit as debug.solids (until M07) or as its normals. */
+export function createGbufferView(fragment: 'lit' | 'normals', sun: Sun = DEFAULT_SUN): Pass {
+  const { direction: [x, y, z], intensity } = sun
+  return createSamplePass({
+    name: fragment === 'lit'
+      ? 'debug.deferred'
+      : 'view.normals',
+    shader: 'debug/gbuffer.wgsl',
+    vertex: 'fullscreen',
+    fragment,
+    sources: ['gbuffer.albedo', 'gbuffer.normal', 'depth'],
+    sampleTypes: { 'gbuffer.normal': 'uint', 'depth': 'unfilterable-float' },
+    target: 'hdr',
+    format: HDR_FORMAT,
+    resources: {
+      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+    },
+    defines: { SUN: `vec4f(${x}, ${y}, ${z}, ${intensity})` },
+  })
+}
+
 /** R9: each view mode is the passes that overwrite `hdr`. 'lit' adds none and keeps the display pass; the others are shown by `present`. */
-export const VIEW_MODES: Record<string, (world: SceneGpu) => Pass[]> = {
+export const VIEW_MODES: Record<string, (world: SceneGpu, content: Pass[]) => Pass[]> = {
   lit: () => [],
-  normals: () => [
-    visualize('normals', 'normalsView'),
+  // From the G-buffer when the frame writes one (M06 R12), else from depth.
+  normals: (_, content) => [
+    content.some(p => p.writes.includes('gbuffer.normal'))
+      ? createGbufferView('normals')
+      : visualize('normals', 'normalsView'),
   ],
   depth: () => [
     visualize('depth', 'depthView'),
@@ -38,7 +63,7 @@ export const VIEW_MODES: Record<string, (world: SceneGpu) => Pass[]> = {
 }
 
 /** Later milestones add their modes here (albedo, roughness, lod, hzb-mip…). */
-export function registerViewMode(name: string, make: (world: SceneGpu) => Pass[]): void {
+export function registerViewMode(name: string, make: (world: SceneGpu, content: Pass[]) => Pass[]): void {
   VIEW_MODES[name] = make
 }
 

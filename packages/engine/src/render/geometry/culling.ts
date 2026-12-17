@@ -2,7 +2,7 @@ import type { Gpu } from '../../gpu/device'
 import type { Pass, PassContext } from '../../graph/pass'
 import type { SceneGpu } from '../../scene/gpu'
 import { log } from '../../core/log'
-import { BIND_GROUP, DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, label } from '../../gpu/conventions'
+import { BIND_GROUP, DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, GBUFFER, label } from '../../gpu/conventions'
 import { computePipeline, renderPipeline } from '../../gpu/pipeline'
 import { buffer, GrowBuffer } from '../../gpu/resources'
 import { frameLayout } from '../../graph/graph'
@@ -13,6 +13,8 @@ const SLOT_BYTES = 8
 const WORKGROUP = 64
 /** A tile of 16 × 16 halves 4 times. */
 const MAX_LEVELS = 5
+const TARGET = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+const GBUFFER_NAMES = Object.keys(GBUFFER).map(k => `gbuffer.${k}`)
 
 function storage(binding: number, visibility: GPUShaderStageFlags, type: GPUBufferBindingType = 'read-only-storage'): GPUBindGroupLayoutEntry {
   return {
@@ -27,11 +29,11 @@ let probe: (() => Promise<number[]>) | undefined
 export const readCulling = (): Promise<number[]> => probe?.() ?? Promise.resolve([])
 
 /**
- * M06 R4/R5, two-pass occlusion culling, as three graph passes:
- * - `geometry.prepass`: compacts last frame's visible flags into one id list per (mesh, LOD) slot, then draws them to `geometry.depth`.
- * - `geometry.hzb`: reduces `geometry.depth` into `hzb`, a power-of-two `r32float` mip chain at half its size.
+ * M06 R4/R5, two-pass occlusion culling, as three graph passes. Both draws write the R12 G-buffer and the scene `depth`.
+ * - `geometry.prepass`: compacts last frame's visible flags into one id list per (mesh, LOD) slot, then draws them to `depth`.
+ * - `geometry.hzb`: reduces `depth` into `hzb`, a power-of-two `r32float` mip chain at half its size.
  * - `geometry.late`: tests every instance against the frustum and `hzb`, picks its LOD, writes the flags for next frame, then
- *   compacts and draws the newly visible ones on top of `geometry.depth`.
+ *   compacts and draws the newly visible ones on top of `depth`.
  * Visible flags live per instance slot, beside the instance table. Both passes share the slot, rank and id lists, in encoder order.
  * R6: one `drawIndexedIndirect` per slot, its base in `firstInstance` or, without `indirect-first-instance`, in a dynamic-offset uniform.
  */
@@ -118,19 +120,24 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     c.end()
   }
 
-  /** One indirect draw per slot to `geometry.depth`. */
-  function draw(encoder: GPUCommandEncoder, ctx: PassContext, depthLoadOp: GPULoadOp) {
+  /** One indirect draw per slot into the G-buffer and `depth`. */
+  function draw(encoder: GPUCommandEncoder, ctx: PassContext, loadOp: GPULoadOp) {
     const d = dev!
     const s = slots!
     const pass = encoder.beginRenderPass({
-      label: label('geometry', depthLoadOp === 'clear'
+      label: label('geometry', loadOp === 'clear'
         ? 'prepass'
         : 'late'),
-      colorAttachments: [],
+      colorAttachments: GBUFFER_NAMES.map(name => ({
+        view: ctx.write(name).createView(),
+        clearValue: [0, 0, 0, 0],
+        loadOp,
+        storeOp: 'store' as const,
+      })),
       depthStencilAttachment: {
-        view: ctx.write('geometry.depth').createView(),
+        view: ctx.write('depth').createView(),
         depthClearValue: DEPTH_CLEAR,
-        depthLoadOp,
+        depthLoadOp: loadOp,
         depthStoreOp: 'store',
       },
     })
@@ -156,9 +163,13 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     name: 'geometry.prepass',
     kind: 'render',
     reads: [],
-    writes: ['geometry.depth'],
+    writes: ['depth', ...GBUFFER_NAMES],
     resources: {
-      'geometry.depth': { format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+      depth: { format: DEPTH_FORMAT, usage: TARGET },
+      ...Object.fromEntries(Object.entries(GBUFFER).map(([k, format]) => [
+        `gbuffer.${k}`,
+        { format, usage: TARGET },
+      ])),
     },
     async restore(gpu) {
       const { device } = gpu
@@ -239,6 +250,10 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         vertex: {
           entryPoint: 'vs',
           buffers: [VERTEX_LAYOUT],
+        },
+        fragment: {
+          entryPoint: 'fs',
+          targets: Object.values(GBUFFER).map(format => ({ format })),
         },
         primitive: { cullMode: 'back' },
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: DEPTH_COMPARE },
@@ -321,7 +336,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
   const hzbPass: Pass = {
     name: 'geometry.hzb',
     kind: 'compute',
-    reads: ['geometry.depth'],
+    reads: ['depth'],
     writes: ['hzb'],
     resources: {
       hzb: {
@@ -389,7 +404,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     setup(ctx) {
       const h = hzb!
       const target = ctx.write('hzb')
-      const depth = ctx.read('geometry.depth')
+      const depth = ctx.read('depth')
       const list: typeof dispatches = []
       for (let first = 0; first < target.mipLevelCount; first += h.levels) {
         const k = Math.min(h.levels, target.mipLevelCount - first)
@@ -442,7 +457,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     // Writes buffers it owns (next frame's flags).
     keep: true,
     reads: ['hzb'],
-    writes: ['geometry.depth'],
+    writes: ['depth', ...GBUFFER_NAMES],
     setup(ctx) {
       hzbGroup = ctx.gpu.device.createBindGroup({
         label: label('geometry', 'hzb'),

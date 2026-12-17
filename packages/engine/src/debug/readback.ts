@@ -60,9 +60,51 @@ function srgb(c: number): number {
     : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055))
 }
 
-/** Single-channel float texels (r32float, depth32float), row-major without padding. */
-export function toFloats({ width, height, data, bytesPerRow }: Pixels): number[] {
-  return Array.from({ length: width * height }, (_, i) => data.getFloat32(Math.floor(i / width) * bytesPerRow + i % width * 4, true))
+function f16(h: number): number {
+  const e = h >> 10 & 31
+  const m = h & 1023
+  return (h >> 15
+    ? -1
+    : 1) * (e === 31
+    ? (m ? Number.NaN : Infinity)
+    : e
+      ? 2 ** (e - 15) * (1 + m / 1024)
+      : 2 ** -14 * m / 1024)
+}
+
+const CHANNELS: Partial<Record<GPUTextureFormat, [number, (d: DataView, o: number) => number]>> = {
+  r32float: [
+    1,
+    (d, o) => d.getFloat32(o, true),
+  ],
+  depth32float: [
+    1,
+    (d, o) => d.getFloat32(o, true),
+  ],
+  rgba8unorm: [
+    4,
+    (d, o) => d.getUint8(o) / 255,
+  ],
+  rgba16uint: [
+    4,
+    (d, o) => d.getUint16(o, true),
+  ],
+  rg16float: [
+    2,
+    (d, o) => f16(d.getUint16(o, true)),
+  ],
+}
+
+/** Raw texel channels, row-major without padding: r32float and depth32float as floats, rgba8unorm as 0–1, rgba16uint as integers, rg16float decoded. */
+export function toValues({ width, height, format, data, bytesPerRow }: Pixels): number[] {
+  const [n, at] = CHANNELS[format] ?? []
+  if (!n || !at)
+    throw new Error(`readback: no channel decode for ${format}`)
+  const size = TEXEL_BYTES[format]! / n
+  return Array.from({ length: width * height * n }, (_, i) => {
+    const t = Math.floor(i / n)
+    return at(data, Math.floor(t / width) * bytesPerRow + (t % width) * n * size + i % n * size)
+  })
 }
 
 /**

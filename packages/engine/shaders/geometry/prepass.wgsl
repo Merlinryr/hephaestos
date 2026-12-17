@@ -1,6 +1,9 @@
-// M06 R4/R5: an id list to depth (pass 1: last frame's visible set; pass 2: the newly visible), one indirect draw per (mesh, LOD) slot.
+// M06 R4–R6, R12: an id list into the G-buffer and depth (pass 1: last frame's visible set; pass 2: the newly visible),
+// one indirect draw per (mesh, LOD) slot. Targets in `GBUFFER` key order (gpu/conventions.ts).
 // With `indirect-first-instance` the args carry the slot's base; without, the slot comes from a dynamic-offset uniform.
 #include "shared/layout.wgsl"
+#include "shared/math.wgsl"
+#include "shared/color.wgsl"
 
 struct Slot {
   count: u32,
@@ -16,11 +19,37 @@ struct Slot {
 @group(3) @binding(0) var<uniform> slot: u32;
 #endif
 
-@vertex fn vs(@location(0) pos: vec3f, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
+struct Varyings {
+  @builtin(position) pos: vec4f,
+  @location(0) normal: vec3f,
+  @location(1) @interpolate(flat) material: u32,
+  @location(2) clip: vec4f,
+  @location(3) prev: vec4f,
+}
+
+struct GBuffer {
+  @location(0) albedo: vec4f,
+  @location(1) normal: vec4u,
+  @location(2) velocity: vec2f,
+}
+
+@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec2f, @builtin(instance_index) i: u32) -> Varyings {
 #if HAS_FIRST_INSTANCE
   let inst = instances[ids[i]];
 #else
   let inst = instances[ids[slots[slot].base + i]];
 #endif
-  return frame.viewProj * vec4f(vec4f(pos, 1.0) * inst.model, 1.0);
+  let world = vec4f(vec4f(pos, 1.0) * inst.model, 1.0);
+  let clip = frame.viewProj * world;
+  // shortcut: instances have no previous model, so velocity is camera motion only; moving instances need one (M07 R5).
+  return Varyings(clip, vec4f(octDecode(normal), 0.0) * inst.model, inst.material, clip, frame.prevViewProj * world);
+}
+
+@fragment fn fs(in: Varyings) -> GBuffer {
+  let n = octEncode(normalize(in.normal)) * 0.5 + 0.5;
+  // shortcut: `material` is the packed debug colour, roughness 0.5 and material id 0 until M07 R2's material table.
+  let albedo = srgbDecode(unpack4x8unorm(in.material).rgb);
+  // Screen uv (y down) moved since last frame.
+  let velocity = (in.clip.xy / in.clip.w - in.prev.xy / in.prev.w) * vec2f(0.5, -0.5);
+  return GBuffer(vec4f(albedo, 1.0), vec4u(vec2u(round(n * 65535.0)), 32768u, 0u), velocity);
 }

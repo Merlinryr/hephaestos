@@ -22,7 +22,7 @@ const file = await scenes[`../scenes/${name}.json`]?.()
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
 // The debug module is its own lazy chunk: production engine code never contains it (M05 V6).
-const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, addPrimitives } = await import('@heph/engine/debug')
+const { createBasicDraw, createBasicPost, createBasicTrail, createCpuLines, createDebugSolids, createGbufferView, createGpuLines, createLoad, createNoop, createSamplePass, createSmokeBlit, createSmokeFill, createTrailPost, createDebugToolkit, addPrimitives } = await import('@heph/engine/debug')
 
 // The app composes its frame (architecture §3b): any subset, in frame order.
 const PASSES = {
@@ -44,6 +44,13 @@ const PASSES = {
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'debug.solids': () => createDebugSolids(world, file?.sun),
   'geometry.cull': () => createGeometryCulling(world),
+  'debug.deferred': () => createGbufferView('lit', file?.sun),
+  // Tests: the solids' depth beside the geometry's, as an exact reference (M06). Kept: nothing reads it.
+  'debug.solids-ref': () => ({
+    ...createDebugSolids(world, file?.sun, 'lit', undefined, 'solids.depth'),
+    name: 'debug.solids-ref',
+    keep: true,
+  }),
   'bench.gpu-lines': () => createGpuLines(100_000),
   'bench.cpu-lines': () => createCpuLines(10_000, () => toolkit?.draw),
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
@@ -77,7 +84,9 @@ else {
     jobs.terminate()
     outputs.forEach((out, i) => spawnBricks(world.scene, out, brickMeshes(world.meshes, file.procgen![i]!.args.brick), BRICK_COLORS))
   }
-  const passes = (file.passes ?? []).flatMap(p => PASSES[p]())
+  // `?passes=a,b` replaces the scene's list (tests).
+  const list = (params.get('passes')?.split(',') ?? file.passes ?? []) as (keyof typeof PASSES)[]
+  const passes = list.flatMap(p => PASSES[p]())
   // Scenes with a 3D world get the debug toolkit in dev: grid, view modes, and camera, scene and capture on __heph.
   toolkit = import.meta.env.DEV && file.entities
     ? createDebugToolkit(world, passes)

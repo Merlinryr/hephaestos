@@ -27,8 +27,9 @@ const OUTLINE_PX = 2
  * - 'lit' (R9b fallback view): Lambert + hemisphere ambient into `hdr` and `depth`, both cleared.
  * - 'overdraw' (a view mode): additive and without depth, into a cleared `hdr`.
  * - 'outline' (R7): the selected instance as an inverted hull, tested against `depth`, over `hdr`.
+ * `depth` names the depth resource: tests write the solids' depth beside the geometry's (M06).
  */
-export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode: 'lit' | 'overdraw' | 'outline' = 'lit', selected: () => Handle = () => NONE): Pass {
+export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode: 'lit' | 'overdraw' | 'outline' = 'lit', selected: () => Handle = () => NONE, depth = 'depth'): Pass {
   const name = { lit: 'debug.solids', overdraw: 'view.overdraw', outline: 'debug.outline' }[mode]
   const params = new ArrayBuffer(32)
   let pipeline: GPURenderPipeline | undefined
@@ -43,15 +44,15 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
     name,
     kind: 'render',
     reads: mode === 'outline'
-      ? ['depth']
+      ? [depth]
       : [],
     writes: mode === 'lit'
-      ? ['hdr', 'depth']
+      ? ['hdr', depth]
       : ['hdr'],
     resources: {
       hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
       ...(mode !== 'overdraw' && {
-        depth: { format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+        [depth]: { format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
       }),
     },
     async restore(gpu) {
@@ -145,7 +146,7 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
         ],
         ...(mode === 'lit' && {
           depthStencilAttachment: {
-            view: ctx.write('depth').createView(),
+            view: ctx.write(depth).createView(),
             depthClearValue: DEPTH_CLEAR,
             depthLoadOp: 'clear',
             depthStoreOp: 'store',
@@ -153,7 +154,7 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
         }),
         ...(mode === 'outline' && {
           depthStencilAttachment: {
-            view: ctx.read('depth').createView(),
+            view: ctx.read(depth).createView(),
             depthReadOnly: true,
           },
         }),

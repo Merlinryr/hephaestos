@@ -1,6 +1,6 @@
 {
   "clear": [0, 0, 0, 1],
-  "passes": ["geometry.cull", "debug.solids", "basic.post"],
+  "passes": ["geometry.cull", "debug.deferred", "basic.post"],
   "camera": { "mode": "orbit", "target": [2, 1, 1.5], "yaw": 0.6, "pitch": -0.3, "distance": 9 },
   "sun": { "direction": [0.5, 1, 0.35], "intensity": 2.5 },
   "entities": [

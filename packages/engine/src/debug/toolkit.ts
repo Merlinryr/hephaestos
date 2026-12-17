@@ -17,7 +17,7 @@ import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
 import { createPicker } from './pick'
-import { copyTexture, toFloats, toPng } from './readback'
+import { copyTexture, toPng, toValues } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
 import { createPresent, VIEW_MODES } from './views'
@@ -52,7 +52,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
 
   const frame = (extra: Pass[] = []): Pass[] => {
     if (!views.has(view))
-      views.set(view, VIEW_MODES[view]!(world))
+      views.set(view, VIEW_MODES[view]!(world, content))
     return [
       ...content,
       ...views.get(view)!,
@@ -174,14 +174,14 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       ? selection
       : NONE)
     registerCapture(async name => toPng(await grab(name)))
-    // Raw texels of one mip of a single-channel float texture (depth, HZB), for exact checks.
+    // Raw texel channels of one mip (depth, HZB, G-buffer), for exact checks.
     registerAgentApi('read', async (name: string, mip = 0) => {
       const px = await grab(name, mip)
       return {
         width: px.width,
         height: px.height,
         format: px.format,
-        values: toFloats(px),
+        values: toValues(px),
       }
     })
 
