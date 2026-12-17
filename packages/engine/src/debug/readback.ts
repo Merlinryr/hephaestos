@@ -93,9 +93,13 @@ const CHANNELS: Partial<Record<GPUTextureFormat, [number, (d: DataView, o: numbe
     2,
     (d, o) => f16(d.getUint16(o, true)),
   ],
+  rgba16float: [
+    4,
+    (d, o) => f16(d.getUint16(o, true)),
+  ],
 }
 
-/** Raw texel channels, row-major without padding: r32float and depth32float as floats, rgba8unorm as 0–1, rgba16uint as integers, rg16float decoded. */
+/** Raw texel channels, row-major without padding: r32float and depth32float as floats, rgba8unorm as 0–1, rgba16uint as integers, rg16float and rgba16float decoded. */
 export function toValues({ width, height, format, data, bytesPerRow }: Pixels): number[] {
   const [n, at] = CHANNELS[format] ?? []
   if (!n || !at)

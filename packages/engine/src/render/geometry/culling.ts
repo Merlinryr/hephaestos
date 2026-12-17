@@ -28,13 +28,37 @@ let probe: (() => Promise<number[]>) | undefined
 /** Debug: the visible flags of the culling created last (LOD + 1 per instance slot, 0 when culled). */
 export const readCulling = (): Promise<number[]> => probe?.() ?? Promise.resolve([])
 
+/** R9: per frame, a few frames late. `drawn` counts both passes. */
+export interface CullingCounters { total: number, frustumCulled: number, occlusionCulled: number, drawn: number }
+let counters: CullingCounters | undefined
+export const cullingCounters = (): CullingCounters | undefined => counters
+
+/**
+ * R9: this frame's id lists for debug draws, valid after `geometry.late`. Pass p's lists start at byte p × region in
+ * `slots`, `args` (`n` rows each) and `ids`.
+ */
+export interface CullingLists {
+  n: number
+  /** LOD + 1 per instance slot, 0 when culled: this frame's result. */
+  visible: GPUBuffer
+  slots: GPUBuffer
+  args: GPUBuffer
+  ids: GPUBuffer
+  region: { slots: number, args: number, ids: number }
+}
+let lists: CullingLists | undefined
+export const cullingLists = (): CullingLists | undefined => lists
+
+const alignUp = (n: number, a: number) => Math.ceil(n / a) * a
+
 /**
  * M06 R4/R5, two-pass occlusion culling, as three graph passes. Both draws write the R12 G-buffer and the scene `depth`.
  * - `geometry.prepass`: compacts last frame's visible flags into one id list per (mesh, LOD) slot, then draws them to `depth`.
  * - `geometry.hzb`: reduces `depth` into `hzb`, a power-of-two `r32float` mip chain at half its size.
  * - `geometry.late`: tests every instance against the frustum and `hzb`, picks its LOD, writes the flags for next frame, then
  *   compacts and draws the newly visible ones on top of `depth`.
- * Visible flags live per instance slot, beside the instance table. Both passes share the slot, rank and id lists, in encoder order.
+ * Visible flags live per instance slot, beside the instance table. Both passes share the rank list; each writes its own region of
+ * the slot, args and id lists (R9 draws both after the frame).
  * R6: one `drawIndexedIndirect` per slot, its base in `firstInstance` or, without `indirect-first-instance`, in a dynamic-offset uniform.
  */
 export function createGeometryCulling(world: SceneGpu): Pass[] {
@@ -50,11 +74,15 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     drawLayout: GPUBindGroupLayout
     empty: GPUBindGroup
     slotLayout: GPUBindGroupLayout
+    counters: GPUBuffer
+    // Counter readback ring: a buffer is 'free' to copy into, or 'busy' while mapped.
+    staging: { buffer: GPUBuffer, state: 'free' | 'busy' }[]
   } | undefined
   // Rebuilt when the slot count or a bound buffer changes.
   // `index` (one slot per dynamic offset) only without `indirect-first-instance`.
-  let slots: { n: number, slots: GPUBuffer, args: GPUBuffer, index: { buffer: GPUBuffer, group: GPUBindGroup } | undefined } | undefined
-  let groups: { key: GPUBuffer[], compact: GPUBindGroup, draw: GPUBindGroup } | undefined
+  let slots: { n: number, region: { slots: number, args: number }, slots: GPUBuffer, args: GPUBuffer, index: { buffer: GPUBuffer, group: GPUBindGroup } | undefined } | undefined
+  // Per pass (0: prepass, 1: late).
+  let groups: { key: (GPUBuffer | number)[], compact: GPUBindGroup[], draw: GPUBindGroup[] } | undefined
 
   function slotBuffers(gpu: Gpu, n: number) {
     if (slots?.n === n)
@@ -63,10 +91,16 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     slots?.args.destroy()
     slots?.index?.buffer.destroy()
     groups = undefined
+    const align = gpu.caps.limits.minStorageBufferOffsetAlignment
+    const region = {
+      slots: alignUp(n * SLOT_BYTES, align),
+      args: alignUp(n * ARGS_BYTES, align),
+    }
     return slots = {
       n,
-      slots: buffer(gpu, label('geometry', 'slots'), n * SLOT_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST),
-      args: buffer(gpu, label('geometry', 'args'), n * ARGS_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT),
+      region,
+      slots: buffer(gpu, label('geometry', 'slots'), 2 * region.slots, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST),
+      args: buffer(gpu, label('geometry', 'args'), 2 * region.args, GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT),
       index: gpu.caps.features.has('indirect-first-instance')
         ? undefined
         : slotIndex(gpu, n),
@@ -95,16 +129,16 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
   }
 
   /** `first` lists instances per slot (count or cull), then scan and scatter. A cull also binds `hzb`. */
-  function compact(encoder: GPUCommandEncoder, ctx: PassContext, first: GPUComputePipeline, hzbGroup?: GPUBindGroup) {
+  function compact(encoder: GPUCommandEncoder, ctx: PassContext, p: number, first: GPUComputePipeline, hzbGroup?: GPUBindGroup) {
     const d = dev!
-    encoder.clearBuffer(slots!.slots)
+    encoder.clearBuffer(slots!.slots, p * slots!.region.slots, slots!.region.slots)
     // shortcut: one dimension caps dispatches at 65,535 × 64 ≈ 4.2M instances; go 2D past that.
     const n = Math.ceil(world.scene.count / WORKGROUP)
     const c = encoder.beginComputePass({
       label: label('geometry', 'compact'),
     })
     c.setBindGroup(0, ctx.frame)
-    c.setBindGroup(1, groups!.compact)
+    c.setBindGroup(1, groups!.compact[p]!)
     if (hzbGroup)
       c.setBindGroup(2, hzbGroup)
     if (n) {
@@ -121,8 +155,11 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
   }
 
   /** One indirect draw per slot into the G-buffer and `depth`. */
-  function draw(encoder: GPUCommandEncoder, ctx: PassContext, loadOp: GPULoadOp) {
+  function draw(encoder: GPUCommandEncoder, ctx: PassContext, p: number) {
     const d = dev!
+    const loadOp = p
+      ? 'load'
+      : 'clear'
     const s = slots!
     const pass = encoder.beginRenderPass({
       label: label('geometry', loadOp === 'clear'
@@ -143,7 +180,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     })
     pass.setPipeline(d.draw)
     pass.setBindGroup(BIND_GROUP.frame, ctx.frame)
-    pass.setBindGroup(BIND_GROUP.pass, groups!.draw)
+    pass.setBindGroup(BIND_GROUP.pass, groups!.draw[p]!)
     pass.setBindGroup(BIND_GROUP.material, d.empty)
     pass.setVertexBuffer(0, world.meshes.vertices)
     pass.setIndexBuffer(world.meshes.indices, 'uint32')
@@ -154,7 +191,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       const slot = mesh * MAX_LODS + lod
       if (s.index)
         pass.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * align])
-      pass.drawIndexedIndirect(s.args, slot * ARGS_BYTES)
+      pass.drawIndexedIndirect(s.args, p * s.region.args + slot * ARGS_BYTES)
     }))
     pass.end()
   }
@@ -178,7 +215,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         entries: [
           storage(0, GPUShaderStage.COMPUTE),
           storage(1, GPUShaderStage.COMPUTE),
-          ...[2, 3, 4, 5, 6].map(b => storage(b, GPUShaderStage.COMPUTE, 'storage')),
+          ...[2, 3, 4, 5, 6, 7].map(b => storage(b, GPUShaderStage.COMPUTE, 'storage')),
         ],
       })
       const drawLayout = device.createBindGroupLayout({
@@ -279,6 +316,19 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
           entries: [],
         }),
         slotLayout,
+        counters: same
+          ? dev!.counters
+          : buffer(gpu, label('geometry', 'counters'), 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST),
+        staging: same
+          ? dev!.staging
+          : Array.from({ length: 3 }, () => ({
+              buffer: device.createBuffer({
+                label: label('geometry', 'counters-read'),
+                size: 16,
+                usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+              }),
+              state: 'free' as const,
+            })),
       }
       if (!same)
         slots = undefined
@@ -288,9 +338,10 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       const d = dev!
       const { device } = d.gpu
       const capacity = world.scene.capacity * 4
+      const idsRegion = alignUp(capacity, d.gpu.caps.limits.minStorageBufferOffsetAlignment)
       d.visible.reserve(capacity)
       d.rank.reserve(capacity)
-      d.ids.reserve(capacity)
+      d.ids.reserve(2 * idsRegion)
       const meshes = world.meshes.meshes
       const s = slotBuffers(d.gpu, meshes.length * MAX_LODS)
       const key = [
@@ -300,32 +351,50 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         d.rank.buffer,
         d.ids.buffer,
         s.slots,
+        idsRegion,
       ]
       if (!groups || key.some((b, i) => b !== groups!.key[i])) {
-        const bind = (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) => device.createBindGroup({
+        type Entry = GPUBuffer | [GPUBuffer, number, number]
+        const bind = (layout: GPUBindGroupLayout, buffers: Entry[]) => device.createBindGroup({
           label: label('geometry', 'lists'),
           layout,
           entries: buffers.map((b, binding) => ({
             binding,
-            resource: { buffer: b },
+            resource: Array.isArray(b)
+              ? { buffer: b[0], offset: b[1], size: b[2] }
+              : { buffer: b },
           })),
+        })
+        const at = (p: number) => ({
+          slots: [s.slots, p * s.region.slots, s.n * SLOT_BYTES] as Entry,
+          ids: [d.ids.buffer, p * idsRegion, idsRegion] as Entry,
         })
         groups = {
           key,
-          compact: bind(d.compactLayout, [
+          compact: [0, 1].map(p => bind(d.compactLayout, [
             world.buffer,
             world.meshes.table,
             d.visible.buffer,
             d.rank.buffer,
-            s.slots,
-            s.args,
-            d.ids.buffer,
-          ]),
-          draw: bind(d.drawLayout, [world.buffer, s.slots, d.ids.buffer]),
+            at(p).slots,
+            [s.args, p * s.region.args, s.n * ARGS_BYTES],
+            at(p).ids,
+            d.counters,
+          ])),
+          draw: [0, 1].map(p => bind(d.drawLayout, [world.buffer, at(p).slots, at(p).ids])),
         }
       }
-      compact(encoder, ctx, d.compact.count)
-      draw(encoder, ctx, 'clear')
+      lists = {
+        n: s.n,
+        visible: d.visible.buffer,
+        slots: s.slots,
+        args: s.args,
+        ids: d.ids.buffer,
+        region: { ...s.region, ids: idsRegion },
+      }
+      encoder.clearBuffer(d.counters)
+      compact(encoder, ctx, 0, d.compact.count)
+      draw(encoder, ctx, 0)
     },
   }
 
@@ -471,8 +540,28 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       })
     },
     record(encoder, ctx) {
-      compact(encoder, ctx, dev!.compact.cull, hzbGroup)
-      draw(encoder, ctx, 'load')
+      const d = dev!
+      compact(encoder, ctx, 1, d.compact.cull, hzbGroup)
+      draw(encoder, ctx, 1)
+      // Counters: copied into a free staging buffer, mapped once this frame is submitted (after this task).
+      const read = d.staging.find(b => b.state === 'free')
+      if (read) {
+        read.state = 'busy'
+        encoder.copyBufferToBuffer(d.counters, 0, read.buffer, 0, 16)
+        setTimeout(() => read.buffer.mapAsync(GPUMapMode.READ).then(() => {
+          const [total, frustumCulled, occlusionCulled, drawn] = new Uint32Array(read.buffer.getMappedRange())
+          counters = {
+            total: total!,
+            frustumCulled: frustumCulled!,
+            occlusionCulled: occlusionCulled!,
+            drawn: drawn!,
+          }
+          read.buffer.unmap()
+          read.state = 'free'
+        }, () => {
+          read.state = 'free'
+        }))
+      }
     },
   }
 

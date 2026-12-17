@@ -1,4 +1,4 @@
-// pnpm test:geo: M06 R4–R6, R12 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
+// pnpm test:geo: M06 R4–R6, R9, R12, V2, V3 at an odd render size, on SwiftShader with full and min caps, then on the real adapter.
 // SwiftShader grants 4 storage textures either way; a real GPU usually grants 8, which takes the 5-levels-per-dispatch path.
 import { launch } from '../../tools/browser.mjs'
 
@@ -83,6 +83,32 @@ for (const [flags, caps, run] of [
     return pass?.reads ?? []
   })
   check(normalsView.some(r => r.startsWith('gbuffer.normal')), `[${run}] normals view reads the G-buffer`, normalsView.join(', '))
+
+  // R9: the lod view fills what the culling drew from its converted lists (both passes): its coverage is the depth's.
+  const lodView = await $(async () => {
+    await __heph.view('lod')
+    __heph.step()
+    const hdr = await __heph.read('hdr')
+    const depth = (await __heph.read('depth')).values
+    await __heph.view('hzb-mip')
+    __heph.step()
+    const hzbView = __heph.graph().passes.some(p => p.name === 'view.hzb-mip')
+    await __heph.view('lit')
+    await __heph.bounds(true)
+    __heph.step()
+    const boundsPass = __heph.graph().passes.some(p => p.name === 'debug.culled-bounds')
+    await __heph.bounds(false)
+    // Every drawn texel is filled (LOD 0 green 0.7, darker at edges; the clear colour's green is 0.022). The grid overlay may draw over the background.
+    const filled = depth.map((_, i) => hdr.values[i * 4 + 1] > 0.1)
+    return {
+      mismatch: depth.filter((d, i) => d > 0 && !filled[i]).length,
+      covered: depth.filter(d => d > 0).length,
+      hzbView,
+      boundsPass,
+    }
+  })
+  check(!lodView.mismatch, `[${run}] lod view covers what the culling drew`, `${lodView.mismatch} of ${lodView.covered} texels differ`)
+  check(lodView.hzbView && lodView.boundsPass, `[${run}] hzb-mip view and culled bounds run`)
 
   // Every HZB texel is the min of its footprint, at every level.
   const { size, bytes } = graph.resources.hzb
@@ -324,6 +350,27 @@ for (const [flags, caps, run] of [
       ? 0.4
       : 0.05), `[${run}] ${scene}: ${drawn} of ${flags.length} instance slots drawn`)
     await sameDepth(p, `[${run}] ${scene}`)
+
+    // R9: counters (a few frames late) agree with the flags: everything live is drawn, frustum- or occlusion-culled.
+    const stats = await p.evaluate(async () => {
+      __heph.step()
+      __heph.step()
+      await new Promise(r => setTimeout(r, 200))
+      return __heph.stats()
+    })
+    check(stats.visible === drawn && stats.visible + stats.frustumCulled + stats.occlusionCulled === stats.instances && stats.occlusionCulled > 0, `[${run}] ${scene}: counters`, `${stats.instances} live = ${stats.visible} drawn + ${stats.frustumCulled} frustum + ${stats.occlusionCulled} occluded`)
+
+    // V2: turning 180° and back pops nothing: the first frame back already equals the solids' depth.
+    await p.evaluate(() => {
+      const c = __heph.camera.get()
+      __heph.camera.set({
+        target: c.target.map((t, i) => 2 * c.position[i] - t),
+      })
+      __heph.step()
+      __heph.camera.set(c)
+      __heph.step()
+    })
+    await sameDepth(p, `[${run}] ${scene}: turned 180° and back, no popping`)
     await p.close()
   }
 
@@ -332,6 +379,20 @@ for (const [flags, caps, run] of [
   await b.close()
 }
 check(paths.size === 2, 'R6: both indirect draw paths ran', [...paths].join(', '))
+// V3: CPU draw calls per frame do not grow with instances (real adapter, running clock).
+{
+  const b = await launch([])
+  const calls = []
+  for (const scene of ['bricks-1m-golden', 'bricks-1m']) {
+    const p = await open(b, scene, 'full')
+    await p.evaluate(() => new Promise(r => setTimeout(r, 2500)))
+    const s = await p.evaluate(() => __heph.stats())
+    calls.push([s.instances, s.cpuDrawCalls])
+    await p.close()
+  }
+  await b.close()
+  check(calls[0][1] === calls[1][1] && calls[1][0] > 100 * calls[0][0], 'V3: CPU draw calls constant from ~5k to ~1M instances', calls.map(([n, c]) => `${n} → ${c}`).join(', '))
+}
 // Same rasterizer, other draw path: the G-buffers match bit for bit.
 const [full, min] = [runs.swiftshader, runs['swiftshader min']]
 const differ = full.map((g, k) => g.filter((v, i) => v !== min[k][i]).length)

@@ -13,6 +13,7 @@ import { CANVAS } from '../graph'
 import { loadEntities, saveEntities } from '../scene/json'
 import { NONE } from '../scene/store'
 import { createCameraControls } from './controls'
+import { createCulledBounds } from './culled-bounds'
 import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
@@ -20,7 +21,7 @@ import { createPicker } from './pick'
 import { copyTexture, toPng, toValues } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
-import { createPresent, VIEW_MODES } from './views'
+import { createPresent, culls, VIEW_MODES } from './views'
 import { createWireframe } from './wireframe'
 
 export interface SceneSnapshot { camera?: Partial<Camera>, entities: EntityJson[] }
@@ -45,7 +46,9 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     draw.pass,
   ]
   const present = createPresent()
-  const wire = createWireframe(world, 'overlay')
+  const wire = createWireframe(world, 'overlay', culls(content))
+  const bounds = createCulledBounds(world)
+  let boundsOverlay = false
   let wireOverlay = false
   const views = new Map<string, Pass[]>()
   let view = 'lit'
@@ -58,6 +61,9 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       ...views.get(view)!,
       ...(wireOverlay && view !== 'wireframe'
         ? [wire]
+        : []),
+      ...(boundsOverlay
+        ? [bounds]
         : []),
       ...overlays,
       ...(view === 'lit'
@@ -159,6 +165,14 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
         await engine.use(frame())
       }
       return wireOverlay
+    })
+    // M06 R9: the bounds of instances the culling rejected, as GPU debug lines.
+    registerAgentApi('bounds', async (on?: boolean) => {
+      if (on !== undefined && on !== boundsOverlay) {
+        boundsOverlay = on
+        await engine.use(frame())
+      }
+      return boundsOverlay
     })
     const { line, box, sphere, axes, text3d, frustum } = draw
     registerAgentApi('draw', {

@@ -1,9 +1,16 @@
 // M06 R4/R5: an instance list as one compact id list per (mesh, LOD) slot, plus its indirect draw args.
 // count (pass 1: last frame's visible set) or cull (pass 2: newly visible) → scan → scatter: no CPU per-mesh counts.
+// Each pass binds its own region of slots, args and ids, so pass 1's lists survive to frame end (R9 draws both).
 // Slot = mesh × MAX_LODS + LOD (MAX_LODS: a define from arena.ts). `visible` holds LOD + 1 per instance slot, 0 when culled.
 #include "shared/layout.wgsl"
 
 const NONE = 0xffffffffu;
+const OCCLUDED = 0xfffffffeu;
+// R9 counters, per frame: live instances, frustum-culled, occlusion-culled, drawn (both passes).
+const LIVE = 0u;
+const FRUSTUM = 1u;
+const OCCLUSION = 2u;
+const DRAWN = 3u;
 
 struct Slot {
   count: atomic<u32>,
@@ -27,10 +34,12 @@ struct Args {
 @group(1) @binding(4) var<storage, read_write> slots: array<Slot>;
 @group(1) @binding(5) var<storage, read_write> args: array<Args>;
 @group(1) @binding(6) var<storage, read_write> ids: array<u32>;
+@group(1) @binding(7) var<storage, read_write> counters: array<atomic<u32>, 4>;
 @group(2) @binding(0) var hzb: texture_2d<f32>;
 
 var<workgroup> keys: array<u32, 64>;
 var<workgroup> bases: array<u32, 64>;
+var<workgroup> tally: array<atomic<u32>, 3>;
 
 fn alive(i: u32) -> bool {
   let inst = instances[i];
@@ -81,7 +90,7 @@ fn count(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_inde
   }
 }
 
-// Frustum and HZB test of a live instance against this frame's pass 1 depth: its LOD + 1, or 0 when culled.
+// Frustum and HZB test of a live instance against this frame's pass 1 depth: its LOD + 1, 0 outside the frustum, OCCLUDED behind the HZB.
 fn test(i: u32) -> u32 {
   let inst = instances[i];
   let m = meshes[inst.mesh];
@@ -128,7 +137,7 @@ fn test(i: u32) -> u32 {
   let a = p0 >> vec2u(mip);
   let b = p1 >> vec2u(mip);
   let far = min(min(textureLoad(hzb, a, mip).r, textureLoad(hzb, vec2u(b.x, a.y), mip).r), min(textureLoad(hzb, vec2u(a.x, b.y), mip).r, textureLoad(hzb, b, mip).r));
-  return select(0u, lod + 1u, depth >= far);
+  return select(OCCLUDED, lod + 1u, depth >= far);
 }
 
 // Pass 2: tests every instance, writes its flag for next frame, and lists the visible ones pass 1 did not draw.
@@ -136,9 +145,24 @@ fn test(i: u32) -> u32 {
 fn cull(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
   let i = g.x;
   let valid = i < arrayLength(&rank);
-  var v = 0u;
+  var t = NONE;
   if valid && i < arrayLength(&instances) && alive(i) {
-    v = test(i);
+    t = test(i);
+  }
+  let v = select(t, 0u, t == OCCLUDED || t == NONE);
+  // One global atomic per counter and workgroup.
+  if t != NONE {
+    atomicAdd(&tally[LIVE], 1u);
+  }
+  if t == 0u {
+    atomicAdd(&tally[FRUSTUM], 1u);
+  }
+  if t == OCCLUDED {
+    atomicAdd(&tally[OCCLUSION], 1u);
+  }
+  workgroupBarrier();
+  if l < 3u {
+    atomicAdd(&counters[l], atomicLoad(&tally[l]));
   }
   var slot = NONE;
   if v != 0u && rank[i] == NONE {
@@ -170,6 +194,7 @@ fn scan() {
 #endif
     base += n;
   }
+  atomicAdd(&counters[DRAWN], base);
 }
 
 @compute @workgroup_size(64)

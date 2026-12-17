@@ -21,6 +21,16 @@ fn worldAt(px: vec2i, d: f32) -> vec3f {
   return vec4f(srgbDecode(vec3f(v)), 1.0);
 }
 
+const HZB_MIP = 3u;
+
+// M06 R9: HZB mip HZB_MIP, shaded as the depth view. Mip 0 is half the render size, so a texel spans 2^(mip+1) pixels.
+@fragment fn hzbView(in: Screen) -> @location(0) vec4f {
+  let mip = min(HZB_MIP, textureNumLevels(source) - 1u);
+  let d = textureLoad(source, vec2u(in.pos.xy) >> vec2u(mip + 1u), mip).r;
+  let v = select(1.0 - clamp(log2(frame.proj[3].z / d) / 8.0, 0.0, 1.0), 0.0, d <= 0.0);
+  return vec4f(srgbDecode(vec3f(v)), 1.0);
+}
+
 // World normals from depth: the cross product of neighbour positions, facing the camera.
 @fragment fn normalsView(in: Screen) -> @location(0) vec4f {
   let px = vec2i(in.pos.xy);

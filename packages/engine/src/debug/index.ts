@@ -5,6 +5,7 @@ registerShaders(import.meta.glob<string>('../../shaders/debug/**/*.wgsl', { quer
 export * from './basic'
 export * from './bench'
 export * from './controls'
+export * from './culled-bounds'
 export * from './draw'
 export * from './gizmo'
 export * from './grid'
