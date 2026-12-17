@@ -20,8 +20,20 @@ struct Varyings {
 const CLIPPED = Varyings(vec4f(0.0, 0.0, -1.0, 1.0), vec3f(0.0), 0u);
 
 fn corner(inst: InstanceGpu, v: u32, lod: u32) -> Varyings {
-  let k = (indices[v] + meshes[inst.mesh].baseVertex) * 5u;
-  let p = vec3f(vertices[k], vertices[k + 1u], vertices[k + 2u]);
+  let mesh = meshes[inst.mesh];
+  var index = v;
+  var mirror = vec3f(1.0);
+  if lod == 1u && mesh.lodSize.w < 0.0 {
+    // Match boxVs. Reverse the inward proxy winding unless the reflection already did.
+    let m = inst.model;
+    let eye = m * (frame.camPos - vec3f(m[0].w, m[1].w, m[2].w));
+    mirror = select(-mirror, mirror, eye.xyz >= vec3f(0.0));
+    if mirror.x * mirror.y * mirror.z > 0.0 {
+      index = v / 3u * 3u + 2u - v % 3u;
+    }
+  }
+  let k = (indices[index] + mesh.baseVertex) * 5u;
+  let p = mirror * vec3f(vertices[k], vertices[k + 1u], vertices[k + 2u]);
   var bary = vec3f(0.0);
   bary[v % 3u] = 1.0;
   return Varyings(frame.viewProj * vec4f(vec4f(p, 1.0) * inst.model, 1.0), bary, lod);
