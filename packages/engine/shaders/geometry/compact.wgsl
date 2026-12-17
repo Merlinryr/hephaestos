@@ -41,6 +41,7 @@ struct Args {
 
 var<workgroup> keys: array<u32, 64>;
 var<workgroup> bases: array<u32, 64>;
+var<workgroup> counts: array<atomic<u32>, 64>;
 var<workgroup> tally: array<atomic<u32>, 3>;
 
 fn alive(i: u32) -> bool {
@@ -58,6 +59,20 @@ fn slotOf(i: u32) -> u32 {
 // Rank of this invocation in `slot` (NONE: none). One global atomic per (workgroup, slot), not per instance (GG2-36).
 // Call in uniform control flow.
 fn append(l: u32, slot: u32) -> u32 {
+  // Common case: one counter per slot. Each lane publishes one aggregated count.
+  if arrayLength(&slots) <= 64u {
+    var offset = 0u;
+    if slot != NONE {
+      offset = atomicAdd(&counts[slot], 1u);
+    }
+    workgroupBarrier();
+    let n = atomicExchange(&counts[l], 0u);
+    if n > 0u {
+      bases[l] = atomicAdd(&slots[l].count, n);
+    }
+    workgroupBarrier();
+    return select(NONE, bases[min(slot, 63u)] + offset, slot != NONE);
+  }
   keys[l] = slot;
   workgroupBarrier();
   var first = l;
