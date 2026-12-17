@@ -1,6 +1,6 @@
 # M06: GPU-driven geometry
 
-**State:** Planned
+**State:** In progress
 **Goal:** Draw 1M brick-class instances with a fixed, small number of CPU calls through compute culling, two-pass HZB occlusion and indirect draws, as in Tiny Glade's "Nein-ite".
 
 ## Relations
@@ -12,7 +12,7 @@
 ## Requirements
 Lanes: `geo` (R1–R9, R12, R13), `rust` (R10), `test` (R11). Runs in parallel with [M05](M05_DEBUG_TOOLKIT.md).
 
-- [ ] R1 [geo]: Mesh arena: one vertex buffer (position `f32x3`, octahedral normal `u32`, uv `f16x2` or `u32` packed) and one index buffer (`u32`) on `GrowBuffer`s. The index buffer also has `STORAGE` usage (M05 wireframe, M09 proxies). A mesh is `{ baseVertex, firstIndex, indexCount }` per LOD. A LOD switch is an index bump (§3).
+- [x] R1 [geo]: Mesh arena: one vertex buffer (position `f32x3`, octahedral normal `snorm16x2`, uv `f16x2`: glTF uvs tile outside 0–1) and one index buffer (`u32`) on `GrowBuffer`s. Both also have `STORAGE` usage (M05 wireframe pulls indices and positions, M09 proxies). A mesh is `{ baseVertex, firstIndex, indexCount }` per LOD. A LOD switch is an index bump (§3).
 - [ ] R2 [geo]: Minimal `.glb` import: static meshes, positions/normals/uvs/indices, `KHR_mesh_quantization` accepted. Materials map to the M07 material ids by name. No animation, no other extensions.
 - [ ] R3 [geo]: Per-mesh bounds (sphere + AABB) and LOD thresholds by projected sphere size. Mesh table in a storage buffer, defined in `schema/layouts.json`.
 - [ ] R4 [geo]: Culling compute pass 1: draw last frame's visible set (stable instance ids) to depth. Build the HZB (`r32float` mip chain, min-reduction: with reverse-Z the farthest depth is the smallest) with a single-dispatch downsampler where limits allow, multi-dispatch otherwise.
@@ -40,3 +40,7 @@ Lanes: `geo` (R1–R9, R12, R13), `rust` (R10), `test` (R11). Runs in parallel w
 
 ## Log
 - 2026-12-16: Record created.
+- 2026-12-17: R1 done. `render/geometry/arena.ts`: `createMeshArena` takes glTF-shaped arrays (positions, normals, optional uvs, local indices per LOD) and packs 20 B vertices. `SceneGpu.meshes` owns it, restored and synced with the instance table; CPU copies stay, so a device loss re-uploads the same ids.
+  - Mesh table: `MeshGpu` in `schema/layouts.json` (`baseVertex`, `vertexCount`, LOD 0 `firstIndex`/`indexCount`), indexed by `InstanceGpu.mesh`. Row 0 is zeros. R3 extends it with bounds and LOD thresholds.
+  - The M05 primitives are now the arena's first meshes (`addPrimitives`, ids still `MESH`). Solids and pick draw once per mesh over every slot and clip by vertex range (`vertex_index` includes `baseVertex`), replacing the per-vertex mesh id. Wireframe stays one draw over the whole index buffer and clips by LOD 0 index range.
+  - Tests: arena offsets for two meshes and two LODs, 20 B packing, octahedral round-trip on the axes and a lower-hemisphere diagonal. `pnpm check`, `test:debug`, all 11 goldens (unchanged references, 0.000%) and `size` pass.

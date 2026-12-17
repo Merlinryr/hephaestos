@@ -2,12 +2,12 @@ import type { Pass } from '../graph'
 import type { SceneGpu } from '../scene/gpu'
 import { DEPTH_FORMAT, HDR_FORMAT, label, renderPipeline } from '../gpu'
 import { frameLayout } from '../graph'
-import { primitiveGeometry } from './solids'
+import { addPrimitives } from './primitives'
 
 /**
  * R8: scene instances as antialiased edges. 'only' (the wireframe view) clears `hdr` first; 'overlay' draws over it.
  * Both hide edges behind the scene `depth`.
- * shortcut: draws the built-in primitives; the compute pass that turns M06 indexed indirect args into non-indexed ones lands with M06.
+ * shortcut: LOD 0 of every slot; the compute pass that turns M06 indexed indirect args into non-indexed ones is M06 R9.
  */
 export function createWireframe(world: SceneGpu, mode: 'only' | 'overlay'): Pass {
   const name = mode === 'only'
@@ -16,17 +16,18 @@ export function createWireframe(world: SceneGpu, mode: 'only' | 'overlay'): Pass
   let pipeline: GPURenderPipeline | undefined
   let layout: GPUBindGroupLayout | undefined
   let group: GPUBindGroup | undefined
-  let bound: GPUBuffer | undefined
+  let bound: GPUBuffer[] = []
+  addPrimitives(world.meshes)
   return {
     name,
     kind: 'render',
     reads: ['depth'],
     writes: ['hdr'],
     async restore(gpu) {
-      bound = undefined
+      bound = []
       layout = gpu.device.createBindGroupLayout({
         label: label(name, 'geometry'),
-        entries: [0, 1, 2].map(binding => ({
+        entries: [0, 1, 2, 3].map(binding => ({
           binding,
           visibility: GPUShaderStage.VERTEX,
           buffer: { type: 'read-only-storage' as const },
@@ -59,12 +60,18 @@ export function createWireframe(world: SceneGpu, mode: 'only' | 'overlay'): Pass
       })
     },
     record(encoder, ctx) {
-      const g = primitiveGeometry(ctx.gpu)
-      if (bound !== world.buffer) {
-        bound = world.buffer
+      const { meshes } = world
+      const buffers = [
+        world.buffer,
+        meshes.indices,
+        meshes.vertices,
+        meshes.table,
+      ]
+      if (buffers.some((b, i) => b !== bound[i])) {
+        bound = buffers
         group = ctx.gpu.device.createBindGroup({
           layout: layout!,
-          entries: [bound, g.indices, g.vertices].map((buffer, binding) => ({
+          entries: buffers.map((buffer, binding) => ({
             binding,
             resource: { buffer },
           })),
@@ -93,7 +100,7 @@ export function createWireframe(world: SceneGpu, mode: 'only' | 'overlay'): Pass
         pass.setPipeline(pipeline!)
         pass.setBindGroup(0, ctx.frame)
         pass.setBindGroup(1, group!)
-        pass.draw(g.count, world.scene.count)
+        pass.draw(meshes.indexCount, world.scene.count)
       }
       pass.end()
     },

@@ -1,13 +1,12 @@
-import type { Gpu } from '../gpu'
 import type { Pass } from '../graph'
 import type { SceneGpu } from '../scene/gpu'
 import type { Handle } from '../scene/store'
 import type { Vec3 } from '../utils/mat4'
 import { buffer, DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, HDR_FORMAT, label, renderPipeline, upload } from '../gpu'
 import { frameLayout } from '../graph'
+import { VERTEX_LAYOUT } from '../render/geometry/arena'
 import { indexOf, NONE } from '../scene/store'
-import { memo } from '../utils/memo'
-import { primitives, VERTEX_STRIDE } from './primitives'
+import { addPrimitives } from './primitives'
 
 export interface Sun {
   /** Direction towards the sun. */
@@ -18,32 +17,6 @@ export interface Sun {
 export const DEFAULT_SUN: Sun = {
   direction: [0.4, 1, 0.3],
   intensity: 2.5,
-}
-
-export const VERTEX_LAYOUT: GPUVertexBufferLayout = {
-  arrayStride: VERTEX_STRIDE,
-  attributes: [
-    { shaderLocation: 0, offset: 0, format: 'float32x3' },
-    { shaderLocation: 1, offset: 12, format: 'float32x3' },
-    { shaderLocation: 2, offset: 24, format: 'uint32' },
-  ],
-}
-
-const geometries = new WeakMap<GPUDevice, Map<string, { vertices: GPUBuffer, indices: GPUBuffer, count: number }>>()
-
-/** The built-in primitives on the GPU, once per device (also bound as storage by the wireframe). */
-export function primitiveGeometry(gpu: Gpu) {
-  return memo(geometries, gpu.device, 'primitives', () => {
-    const { vertices, indices } = primitives()
-    const g = {
-      vertices: buffer(gpu, label('debug', 'primitives.vertices'), vertices.byteLength, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST),
-      indices: buffer(gpu, label('debug', 'primitives.indices'), indices.byteLength, GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST),
-      count: indices.length,
-    }
-    upload(gpu, g.vertices, vertices)
-    upload(gpu, g.indices, indices)
-    return g
-  })
 }
 
 const ADD: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' }
@@ -61,10 +34,11 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
   let pipeline: GPURenderPipeline | undefined
   let layout: GPUBindGroupLayout | undefined
   let group: GPUBindGroup | undefined
-  let bound: GPUBuffer | undefined
+  let bound: GPUBuffer[] = []
   let paramBuffer: GPUBuffer | undefined
   new Float32Array(params, 0, 4).set([...sun.direction, sun.intensity])
   new Float32Array(params, 20, 1)[0] = OUTLINE_PX
+  addPrimitives(world.meshes)
   return {
     name,
     kind: 'render',
@@ -81,9 +55,8 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
       }),
     },
     async restore(gpu) {
-      primitiveGeometry(gpu)
       paramBuffer = buffer(gpu, label(name, 'params'), params.byteLength, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST)
-      bound = undefined
+      bound = []
       layout = gpu.device.createBindGroupLayout({
         label: label(name, 'scene'),
         entries: [
@@ -93,6 +66,11 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
             buffer: { type: 'read-only-storage' },
           },
           { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+          {
+            binding: 2,
+            visibility: GPUShaderStage.VERTEX,
+            buffer: { type: 'read-only-storage' },
+          },
         ],
       })
       pipeline = await renderPipeline(gpu, {
@@ -134,21 +112,16 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
     },
     record(encoder, ctx) {
       const { gpu } = ctx
-      if (bound !== world.buffer) {
-        bound = world.buffer
+      const buffers = [world.buffer, paramBuffer!, world.meshes.table]
+      if (buffers.some((b, i) => b !== bound[i])) {
+        bound = buffers
         group = gpu.device.createBindGroup({
           label: label(name, 'scene'),
           layout: layout!,
-          entries: [
-            {
-              binding: 0,
-              resource: { buffer: bound },
-            },
-            {
-              binding: 1,
-              resource: { buffer: paramBuffer! },
-            },
-          ],
+          entries: buffers.map((buffer, binding) => ({
+            binding,
+            resource: { buffer },
+          })),
         })
       }
       const sel = selected()
@@ -185,8 +158,7 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
           },
         }),
       })
-      const g = primitiveGeometry(gpu)
-      // shortcut: every slot draws every primitive and the vertex shader clips the mismatches; fine for debug scenes, M06 draws indirectly.
+      // shortcut: every slot draws every mesh and the vertex shader clips the mismatches; fine for debug scenes, M06 draws indirectly.
       const count = mode === 'outline'
         ? +world.scene.valid(sel)
         : world.scene.count
@@ -194,9 +166,7 @@ export function createDebugSolids(world: SceneGpu, sun: Sun = DEFAULT_SUN, mode:
         pass.setPipeline(pipeline!)
         pass.setBindGroup(0, ctx.frame)
         pass.setBindGroup(1, group!)
-        pass.setVertexBuffer(0, g.vertices)
-        pass.setIndexBuffer(g.indices, 'uint32')
-        pass.drawIndexed(g.count, count, 0, 0, mode === 'outline'
+        world.meshes.draw(pass, count, mode === 'outline'
           ? indexOf(sel)
           : 0)
       }

@@ -70,6 +70,23 @@ const _: () = {
 
 #[repr(C, align(4))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MeshGpu {
+    pub base_vertex: u32,
+    pub vertex_count: u32,
+    pub first_index: u32,
+    pub index_count: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<MeshGpu>() == 16);
+    assert!(core::mem::offset_of!(MeshGpu, base_vertex) == 0);
+    assert!(core::mem::offset_of!(MeshGpu, vertex_count) == 4);
+    assert!(core::mem::offset_of!(MeshGpu, first_index) == 8);
+    assert!(core::mem::offset_of!(MeshGpu, index_count) == 12);
+};
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BricksIn {
     pub seed: u32,
     pub count: u32,

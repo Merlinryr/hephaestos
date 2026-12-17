@@ -3,10 +3,11 @@ import type { SceneGpu } from '../scene/gpu'
 import type { Handle } from '../scene/store'
 import type { Mat4 } from '../utils/mat4'
 import { buffer, DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, label, renderPipeline, texture, upload } from '../gpu'
+import { VERTEX_LAYOUT } from '../render/geometry/arena'
 import { NONE } from '../scene/store'
 import { mul } from '../utils/mat4'
+import { addPrimitives } from './primitives'
 import { copyTexture } from './readback'
-import { primitiveGeometry, VERTEX_LAYOUT } from './solids'
 
 /** Maps the pixel (x, y) of a width × height target to the whole clip space, so a 1×1 target sees only it. */
 export function pickMatrix(x: number, y: number, width: number, height: number): Mat4 {
@@ -34,6 +35,7 @@ export function pickMatrix(x: number, y: number, width: number, height: number):
 
 /** R7: the handle under a pixel, rendered only when asked (one 1×1 id draw, one 4-byte readback). NONE for the background. */
 export function createPicker(world: SceneGpu) {
+  addPrimitives(world.meshes)
   let device: GPUDevice | undefined
   let state: { pipeline: GPURenderPipeline, layout: GPUBindGroupLayout, matrix: GPUBuffer, id: GPUTexture, depth: GPUTexture } | undefined
   const setup = async (gpu: Gpu) => {
@@ -46,6 +48,11 @@ export function createPicker(world: SceneGpu) {
         { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} },
         {
           binding: 1,
+          visibility: GPUShaderStage.VERTEX,
+          buffer: { type: 'read-only-storage' },
+        },
+        {
+          binding: 2,
           visibility: GPUShaderStage.VERTEX,
           buffer: { type: 'read-only-storage' },
         },
@@ -91,7 +98,6 @@ export function createPicker(world: SceneGpu) {
   return async (gpu: Gpu, viewProj: Mat4, x: number, y: number, width: number, height: number): Promise<Handle> => {
     const s = await setup(gpu)
     upload(gpu, s.matrix, new Float32Array(mul(pickMatrix(x, y, width, height), viewProj)))
-    const g = primitiveGeometry(gpu)
     const encoder = gpu.device.createCommandEncoder({
       label: label('debug.pick', 'encoder'),
     })
@@ -125,11 +131,13 @@ export function createPicker(world: SceneGpu) {
             binding: 1,
             resource: { buffer: world.buffer },
           },
+          {
+            binding: 2,
+            resource: { buffer: world.meshes.table },
+          },
         ],
       }))
-      pass.setVertexBuffer(0, g.vertices)
-      pass.setIndexBuffer(g.indices, 'uint32')
-      pass.drawIndexed(g.count, world.scene.count)
+      world.meshes.draw(pass, world.scene.count)
     }
     pass.end()
     const read = copyTexture(gpu, encoder, s.id)

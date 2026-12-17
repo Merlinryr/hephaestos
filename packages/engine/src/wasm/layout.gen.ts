@@ -195,6 +195,31 @@ export function writeFrameUniforms(dv: DataView, v: FrameUniforms, at = 0): void
   dv.setFloat32(at + 364, v.outputSize[1], true)
 }
 
+export interface MeshGpu {
+  baseVertex: number
+  vertexCount: number
+  firstIndex: number
+  indexCount: number
+}
+
+export const MeshGpuLayout = { size: 16, align: 4, offsets: { baseVertex: 0, vertexCount: 4, firstIndex: 8, indexCount: 12 } } as const
+
+export function readMeshGpu(dv: DataView, at = 0): MeshGpu {
+  return {
+    baseVertex: dv.getUint32(at + 0, true),
+    vertexCount: dv.getUint32(at + 4, true),
+    firstIndex: dv.getUint32(at + 8, true),
+    indexCount: dv.getUint32(at + 12, true),
+  }
+}
+
+export function writeMeshGpu(dv: DataView, v: MeshGpu, at = 0): void {
+  dv.setUint32(at + 0, v.baseVertex, true)
+  dv.setUint32(at + 4, v.vertexCount, true)
+  dv.setUint32(at + 8, v.firstIndex, true)
+  dv.setUint32(at + 12, v.indexCount, true)
+}
+
 export interface BricksIn {
   seed: number
   count: number

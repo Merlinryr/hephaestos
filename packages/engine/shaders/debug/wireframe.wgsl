@@ -1,12 +1,13 @@
-// Wireframe (M05 R8): a non-indexed draw that pulls each corner's index from the index buffer bound as storage.
+// Wireframe (M05 R8): one non-indexed draw over the whole arena index buffer, bound as storage, pulling each corner.
 // In an indexed draw vertex_index is the index value, so `% 3` only gives the triangle corner here, non-indexed.
 #include "shared/layout.wgsl"
 
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 @group(1) @binding(0) var<storage, read> instances: array<InstanceGpu>;
 @group(1) @binding(1) var<storage, read> indices: array<u32>;
-// Interleaved primitives: position xyz, normal xyz, mesh id (as f32 bits), 7 words a vertex.
+// Arena vertices: position xyz, then normal and uv, 5 words a vertex.
 @group(1) @binding(2) var<storage, read> vertices: array<f32>;
+@group(1) @binding(3) var<storage, read> meshes: array<MeshGpu>;
 
 struct Varyings {
   @builtin(position) pos: vec4f,
@@ -15,10 +16,12 @@ struct Varyings {
 
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Varyings {
   let inst = instances[i];
-  let k = indices[v] * 7u;
-  if (inst.flags & 1u) == 0u || inst.mesh != bitcast<u32>(vertices[k + 6u]) {
+  let m = meshes[min(inst.mesh, arrayLength(&meshes) - 1u)];
+  // Only the instance's LOD 0 triangles. Index ranges start on a triangle, so v % 3 is still the corner.
+  if (inst.flags & 1u) == 0u || inst.mesh >= arrayLength(&meshes) || v - m.firstIndex >= m.indexCount {
     return Varyings(vec4f(0.0, 0.0, -1.0, 1.0), vec3f(0.0));
   }
+  let k = (indices[v] + m.baseVertex) * 5u;
   let p = vec3f(vertices[k], vertices[k + 1u], vertices[k + 2u]);
   var bary = vec3f(0.0);
   bary[v % 3u] = 1.0;

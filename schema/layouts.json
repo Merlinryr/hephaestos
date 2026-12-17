@@ -15,6 +15,7 @@
     "renderSize": "vec2f",
     "outputSize": "vec2f"
   },
+  "MeshGpu": { "baseVertex": "u32", "vertexCount": "u32", "firstIndex": "u32", "indexCount": "u32" },
   "BricksIn": { "seed": "u32", "count": "u32" },
   "Brick": { "pos": "vec3f", "yaw": "f32", "size": "vec3f", "material": "u32" }
 }

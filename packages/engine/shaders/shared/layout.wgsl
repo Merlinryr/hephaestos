@@ -32,6 +32,14 @@ struct FrameUniforms {
   outputSize: vec2f,
 }
 
+// size 16, align 4
+struct MeshGpu {
+  baseVertex: u32,
+  vertexCount: u32,
+  firstIndex: u32,
+  indexCount: u32,
+}
+
 // size 8, align 4
 struct BricksIn {
   seed: u32,
