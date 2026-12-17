@@ -20,7 +20,7 @@ Read the milestone's Relations, open R/V/VA and latest Log. Check the actual imp
 | `pnpm caps` | Browser capabilities under `bench/caps/`. |
 | `pnpm bench:cpu`, `pnpm bench:drs`, `pnpm bench bricks-1m` | CPU scene costs, resolution control and isolated scene timings. Check whether the run was gated. |
 
-**Planned commands** include M14's `pnpm bench all --gate` and M15's `pnpm lab`. Do not run these as proof until implemented. See [M14](milestones/M14_DEVICE_MATRIX.md) for missing evidence.
+`pnpm bench all --gate` exists but reports **ungated** until M14a R1 confirms profiles. **Planned commands** include M15's `pnpm lab`. Do not run these as proof until implemented. See [M14](milestones/M14_DEVICE_MATRIX.md) for missing evidence.
 
 ## Inspect the same frame
 

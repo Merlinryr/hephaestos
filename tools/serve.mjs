@@ -9,6 +9,8 @@ export async function serve(port = 8080) {
     logLevel: port ? 'info' : 'warn',
     server: {
       port,
+      // Test and bench pages must not reload when someone saves a file mid-run.
+      hmr: port !== 0,
       strictPort: true,
       headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
     },
