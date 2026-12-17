@@ -210,6 +210,9 @@ else {
     agent.registerAgentApi('hour', (hour: number) => {
       lighting.hour = hour
     })
+    agent.registerAgentApi('taa', (on: boolean) => {
+      lighting.taa = on
+    })
     agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
     if (debug) {

@@ -1,7 +1,7 @@
 #include "shared/layout.wgsl"
 #include "shared/math.wgsl"
 struct Material {tint:vec4f, params:vec4f}
-struct Environment { sun:vec4f, radiance:vec4f, sky:vec4f, materials:array<Material,16> }
+struct Environment { sun:vec4f, radiance:vec4f, sky:vec4f, materials:array<Material,16>, post:vec4f }
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 fn position(px:vec2i,z:f32)->vec3f {
  let uv=(vec2f(px)+0.5-frame.jitter)/frame.renderSize;

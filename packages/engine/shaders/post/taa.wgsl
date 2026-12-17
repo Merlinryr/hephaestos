@@ -4,8 +4,9 @@
 @group(1) @binding(2) var motion:texture_2d<f32>;
 @group(1) @binding(3) var history:texture_2d<f32>;
 @group(1) @binding(4) var linearClamp:sampler;
-@group(1) @binding(5) var next:texture_storage_2d<rgba16float,write>;
-@group(1) @binding(6) var outputImage:texture_storage_2d<rgba16float,write>;
+@group(1) @binding(5) var<storage,read> env:Environment;
+@group(1) @binding(6) var next:texture_storage_2d<rgba16float,write>;
+@group(1) @binding(7) var outputImage:texture_storage_2d<rgba16float,write>;
 fn yc(c:vec3f)->vec3f{return vec3f(dot(c,vec3f(.25,.5,.25)),(c.r-c.b)*.5,c.g*.5-(c.r+c.b)*.25);}
 fn rgb(c:vec3f)->vec3f{return vec3f(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);}
 @compute @workgroup_size(8,8)
@@ -28,7 +29,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
    mean+=x/9;m2+=x*x/9;
   }
   let sigma=sqrt(abs(m2-mean*mean))*1.2;
-  c=mix(c,rgb(clamp(yc(old.rgb),mean-sigma,mean+sigma)),.87);
+  c=mix(c,rgb(clamp(yc(old.rgb),mean-sigma,mean+sigma)),env.post.x);
  }
  textureStore(next,id.xy,vec4f(c,d));
  textureStore(outputImage,id.xy,vec4f(c,1));

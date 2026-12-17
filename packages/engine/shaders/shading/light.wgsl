@@ -23,11 +23,13 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  let v=normalize(frame.camPos-p);
  let l=env.sun.xyz;
  let sun=env.radiance.rgb*env.sun.w;
+ let up=smoothstep(-0.15,0.02,l.y);
+ let low=(1-abs(l.y))*up;
  if d==0.0{
-  let horizon=mix(env.sky.rgb,env.radiance.rgb,0.36);
+  let horizon=mix(env.sky.rgb,env.radiance.rgb,(0.36+0.5*low*low)*up);
   let sky=mix(horizon,env.sky.rgb*vec3f(0.35,0.66,1),sqrt(clamp(-v.y,0,1)));
   let a=max(dot(-v,l),0.0);
-  textureStore(hdr,q,vec4f(sky+sun*(0.14*pow(a,24)+3.0*smoothstep(0.9997,0.9999,a)),1));return;
+  textureStore(hdr,q,vec4f(sky+sun*(0.06*pow(a,3)*low*low+0.14*pow(a,24)+3.0*smoothstep(0.9997,0.9999,a)),1));return;
  }
  let g=textureLoad(normals,q,0);
  let n=decode(g);
@@ -41,7 +43,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  let nl=max(dot(n,l),0.0);
  let nv=max(dot(n,v),0.001);
  let nh=max(dot(n,h),0.0);
- let rough=f32(g.z)/65535;
+ let rough=select(f32(g.z)/65535,mat.params.z,mat.params.z>0);
  let a2=pow(rough,4);
  let k=(rough+1)*(rough+1)/8;
  let f0=mix(vec3f(0.04),base.rgb,mat.params.x);
@@ -52,7 +54,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 #if SHADOWS
  vis=textureLoad(visibility,q,0).x;
 #endif
- var ambient=mix(vec3f(0.15,0.105,0.075),env.sky.rgb*0.52,n.y*0.5+0.5);
+ var ambient=mix(vec3f(0.15,0.105,0.075)*clamp(env.sun.w/4,0.15,1),env.sky.rgb*0.52,n.y*0.5+0.5);
 #if AO
  ambient*=textureLoad(ao,q,0).x;
 #endif

@@ -7,7 +7,8 @@ import { createSamplePass } from '../sample-pass'
 import { createShadows } from '../shadows'
 
 export interface DayKey { hour: number, sun: Vec3, sky: Vec3, power: number }
-export interface Surface { tint?: Vec3, metalness?: number, emission?: number, grain?: number }
+/** roughness overrides the G-buffer's per-pixel value when > 0. */
+export interface Surface { tint?: Vec3, roughness?: number, metalness?: number, emission?: number, grain?: number }
 export interface Lighting { materials?: Surface[], normalBias?: number, slopeBias?: number, ao?: boolean, gi?: boolean, lightingHistory?: boolean, opaqueCopy?: boolean, hour?: number, timeline?: DayKey[], shadows?: boolean, taa?: boolean, exposure?: number, contact?: boolean, receiverMask?: boolean, cascades?: 2 | 3 | 4, resolution?: number }
 const day: DayKey[] = [
   {
@@ -30,14 +31,20 @@ const day: DayKey[] = [
   },
   {
     hour: 17,
-    sun: [1, 0.56, 0.25],
-    sky: [0.36, 0.48, 0.82],
-    power: 4,
+    sun: [1, 0.34, 0.08],
+    sky: [0.22, 0.34, 0.78],
+    power: 3.6,
+  },
+  {
+    hour: 18,
+    sun: [1, 0.24, 0.05],
+    sky: [0.2, 0.2, 0.45],
+    power: 1.6,
   },
   {
     hour: 19,
     sun: [1, 0.22, 0.09],
-    sky: [0.22, 0.16, 0.32],
+    sky: [0.12, 0.11, 0.26],
     power: 0,
   },
   {
@@ -90,7 +97,7 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
   const hdr: TextureDecl = { format: 'rgba16float', usage: usage | GPUTextureUsage.RENDER_ATTACHMENT }
   if ((opts.materials?.length ?? 0) > 16)
     throw new RangeError('At most 16 surface materials')
-  const data = new Float32Array(12 + 16 * 8)
+  const data = new Float32Array(12 + 16 * 8 + 4)
   for (let i = 0; i < 16; i++) {
     const mat = opts.materials?.[i]
     data.set([
@@ -104,7 +111,7 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
       mat?.emission ?? (i === 15
         ? 2
         : 0),
-      0,
+      mat?.roughness ?? 0,
       0,
     ], 16 + i * 8)
   }
@@ -121,6 +128,10 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
         data.set(sunlight(opts.hour ?? 15, opts.timeline))
         data[7] = opts.normalBias ?? 0.45
         data[11] = opts.slopeBias ?? 0.75
+        // TAA history weight; `taa: false` after creation turns blending off live.
+        data[140] = opts.taa === false
+          ? 0
+          : 0.87
         ctx.gpu.device.queue.writeBuffer(ctx.buffer('environment'), 0, data)
       },
     },
@@ -171,6 +182,7 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
             'gbuffer.velocity': 'float',
             'taa.history': 'float',
             'linear': 'sampler',
+            'environment': 'buffer',
           }, {
             'taa.history': {
               format: 'rgba16float',

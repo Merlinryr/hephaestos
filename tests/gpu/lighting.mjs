@@ -79,7 +79,52 @@ async function resolve(scale) {
   })
   return pixels(p, shot)
 }
+// V6: jitter on (running clock); after a spawn, camera cut, resize or tier switch the first frame must match no-TAA (history rejected).
+async function reset(taa, action) {
+  const p = await open({ taa, shadow: 0 })
+  await p.evaluate(() => {
+    __heph.clock.reset()
+    __heph.clock.resume()
+    for (let i = 0; i < 8; i++)
+      __heph.capture()
+  })
+  if (action === 'resize') {
+    await p.setViewportSize({ width: 200, height: 160 })
+    // The canvas resize lands on a later animation frame.
+    await p.waitForFunction(() => document.querySelector('canvas').width === 200)
+  }
+  const shot = await p.evaluate(async (a) => {
+    if (a === 'tier')
+      await __heph.gpu.tier('mid')
+    if (a === 'cut')
+      __heph.camera.set({ yaw: 3 })
+    if (a === 'spawn') {
+      __heph.scene.load({
+        entities: [
+          {
+            mesh: 'box',
+            material: '#20ff40',
+            transform: {
+              pos: [0, 1, -1],
+            },
+          },
+        ],
+      })
+    }
+    return __heph.capture()
+  }, action)
+  return pixels(p, shot)
+}
 try {
+  const history = {}
+  for (const a of [
+    'cut',
+    'spawn',
+    'resize',
+    'tier',
+  ])
+    history[a] = error(await reset(1, a), await reset(0, a))
+  console.log({ history })
   const trail = error(await motion(1), await motion(0))
   const upscale = error(await resolve(1), await resolve(0.5))
   const query = { scene: 'shadow-thin-walls', hour: 8 }
@@ -146,6 +191,8 @@ try {
   assert(mask <= 0.001, 'receiver masking')
   assert(contact > 0, 'contact shadows inactive')
   assert(upscale <= 0.02, 'TAAU')
+  // Without rejection: cut 0.0030, spawn 0.0010, resize 0.0029, tier 0.0034; with it 0.0015, 0.0003, 0.0015, 0.0007 (clipping hides most of a ghost).
+  assert(history.cut <= 0.0023 && history.spawn <= 0.0006 && history.resize <= 0.0022 && history.tier <= 0.002, 'history reset')
 }
 finally {
   console.log(b.errors.slice(0, 3))
