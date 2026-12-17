@@ -94,7 +94,7 @@ function occlusion(o, h) {
 
 const base = {
   clear: [0, 0, 0, 1],
-  passes: ['debug.solids', 'basic.post'],
+  passes: ['geometry.cull', 'debug.solids', 'basic.post'],
   sun: {
     direction: [0.5, 1, 0.35],
     intensity: 2.5,

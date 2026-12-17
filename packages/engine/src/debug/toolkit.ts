@@ -17,7 +17,7 @@ import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
 import { createPicker } from './pick'
-import { copyTexture, toPng } from './readback'
+import { copyTexture, toFloats, toPng } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
 import { createPresent, VIEW_MODES } from './views'
@@ -77,7 +77,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     }
 
     // One frame with an extra pass that reads the texture last (so no alias reuses it) and copies it out.
-    const capture = async (name: string): Promise<string> => {
+    const grab = async (name: string, mip = 0): Promise<Pixels> => {
       let read: (() => Promise<Pixels>) | undefined
       const running = engine.status === 'running'
       engine.pause()
@@ -89,14 +89,14 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
             reads: [name],
             writes: [CANVAS],
             record: (encoder, ctx) => {
-              read = copyTexture(ctx.gpu, encoder, ctx.read(name))
+              read = copyTexture(ctx.gpu, encoder, ctx.read(name), mip)
             },
           },
         ]))
         engine.render()
         if (!read)
           throw new Error(`capture: ${name} was not recorded`)
-        return await toPng(await read())
+        return await read()
       }
       finally {
         await engine.use(frame())
@@ -173,7 +173,17 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
     registerAgentState('selection', () => scene.valid(selection)
       ? selection
       : NONE)
-    registerCapture(capture)
+    registerCapture(async name => toPng(await grab(name)))
+    // Raw texels of one mip of a single-channel float texture (depth, HZB), for exact checks.
+    registerAgentApi('read', async (name: string, mip = 0) => {
+      const px = await grab(name, mip)
+      return {
+        width: px.width,
+        height: px.height,
+        format: px.format,
+        values: toFloats(px),
+      }
+    })
 
     // R7: a click without a drag picks the instance under the cursor; F focuses it, Escape clears it.
     const pick = createPicker(world)

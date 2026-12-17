@@ -9,6 +9,10 @@ export interface TextureDecl {
   /** Of render size (default) or output size. */
   scale?: 1 | 0.5 | 0.25
   relative?: 'render' | 'output'
+  /** Rounds each side up to a power of two before `scale` (HZB). */
+  pow2?: boolean
+  /** The full mip chain down to 1 × 1. */
+  mips?: boolean
   lifetime?: Lifetime
 }
 
@@ -46,6 +50,8 @@ export interface Pass {
   writes: string[]
   /** Resources this pass introduces, by name. Any pass may read them. */
   resources?: Record<string, ResourceDecl>
+  /** Never culled: the pass has effects outside the graph (it writes buffers it owns). */
+  keep?: boolean
   /** Device objects (pipelines, layouts): at use(), after device loss and on tier change. */
   restore?: (gpu: Gpu) => Promise<void>
   /** Resource-bound objects (bind groups): after every compile, resize or render-scale change. */

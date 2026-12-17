@@ -13,10 +13,27 @@ export function textureSize(decl: TextureDecl, render: Size, output: Size): Size
     ? output
     : render
   const s = decl.scale ?? 1
+  const side = (n: number): number => decl.pow2
+    ? 2 ** Math.ceil(Math.log2(n))
+    : n
   return [
-    Math.max(1, Math.round(w * s)),
-    Math.max(1, Math.round(h * s)),
+    Math.max(1, Math.round(side(w) * s)),
+    Math.max(1, Math.round(side(h) * s)),
   ]
+}
+
+export function mipCount(decl: TextureDecl, [w, h]: Size): number {
+  return decl.mips
+    ? Math.floor(Math.log2(Math.max(w, h))) + 1
+    : 1
+}
+
+/** Texels of the whole chain: each level halves, rounding down, to at least 1. */
+function texels(decl: TextureDecl, [w, h]: Size): number {
+  let n = 0
+  for (let k = 0; k < mipCount(decl, [w, h]); k++)
+    n += Math.max(1, w >> k) * Math.max(1, h >> k)
+  return n
 }
 
 /** GPU memory per plan slot. History slots hold two textures, swapped by frame parity. */
@@ -34,7 +51,7 @@ export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Fac
     const count = lifetime(decl) === 'history'
       ? 2
       : 1
-    bytes.push(size[0] * size[1] * (TEXEL_BYTES[decl.format] ?? 0) * count)
+    bytes.push(texels(decl, size) * (TEXEL_BYTES[decl.format] ?? 0) * count)
     return Array.from({ length: count }, (_, k) => make.texture(`graph/${names[i]}${count > 1
       ? `#${k}`
       : ''}`, decl, size))

@@ -4,7 +4,10 @@ import { label, TEXEL_BYTES } from '../gpu'
 export interface Pixels { width: number, height: number, format: GPUTextureFormat, data: DataView, bytesPerRow: number }
 
 /** Records a copy of a texture region into a mappable buffer; `read()` after submit maps it. */
-export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, origin: [number, number] = [0, 0], size: [number, number] = [texture.width, texture.height]) {
+export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, mipLevel = 0, origin: [number, number] = [0, 0], size: [number, number] = [
+  Math.max(1, texture.width >> mipLevel),
+  Math.max(1, texture.height >> mipLevel),
+]) {
   const bpp = TEXEL_BYTES[texture.format]
   if (!bpp)
     throw new Error(`readback: unsupported format ${texture.format}`)
@@ -17,6 +20,7 @@ export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTe
   encoder.copyTextureToBuffer(
     {
       texture,
+      mipLevel,
       origin,
       ...(texture.format === 'depth32float' && { aspect: 'depth-only' as const }),
     },
@@ -54,6 +58,11 @@ function srgb(c: number): number {
   return Math.round(255 * (c <= 0.0031308
     ? c * 12.92
     : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055))
+}
+
+/** Single-channel float texels (r32float, depth32float), row-major without padding. */
+export function toFloats({ width, height, data, bytesPerRow }: Pixels): number[] {
+  return Array.from({ length: width * height }, (_, i) => data.getFloat32(Math.floor(i / width) * bytesPerRow + i % width * 4, true))
 }
 
 /**

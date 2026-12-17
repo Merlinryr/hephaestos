@@ -1,6 +1,6 @@
 import type { Camera, EntityJson, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { brickMeshes, createEngine, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import { brickMeshes, createEngine, createGeometryCulling, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -43,6 +43,7 @@ const PASSES = {
   }),
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'debug.solids': () => createDebugSolids(world, file?.sun),
+  'geometry.cull': () => createGeometryCulling(world),
   'bench.gpu-lines': () => createGpuLines(100_000),
   'bench.cpu-lines': () => createCpuLines(10_000, () => toolkit?.draw),
   'noop×20': () => Array.from({ length: 20 }, (_, i) => createNoop(i)),
@@ -98,7 +99,9 @@ else {
       : `Engine error: ${reason}`),
   })
   if (import.meta.env.DEV) {
-    (await import('@heph/engine/agent')).installAgentApi(engine)
+    const agent = await import('@heph/engine/agent')
+    agent.installAgentApi(engine)
+    agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
     if (debug)
       (await import('./components/organisms/debug-overlay')).debugOverlay(debug)
