@@ -18,8 +18,10 @@ export async function launch(flags = [], { unsafe = true } = {}) {
   const errors = []
   return {
     errors,
-    async open(query, viewport = { width: 256, height: 256 }) {
+    async open(query, viewport = { width: 256, height: 256 }, init) {
       const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+      if (init)
+        await page.addInitScript(...init)
       page.on('console', m => m.type() === 'error' && errors.push(m.text()))
       page.on('pageerror', e => errors.push(e.message))
       await page.goto(`${base}?${new URLSearchParams(query)}`)

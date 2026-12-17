@@ -2,7 +2,7 @@
 
 [Roadmap A3](ROADMAP.md) · [M14 gates](milestones/M14_DEVICE_MATRIX.md) · [Pass allocations](research/2026-12-16_HEPHAESTOS_ARCHITECTURE.md#5-frame-budget) · [Workflow](WORKFLOW.md)
 
-This is the target contract as of 2026-12-17. The current [profiles](../bench/profiles.json) still target 120 on Apple and integrated GPUs. M14a must reconcile the profiles and controller with approved targets. A quality tier describes features and resolution. A device profile describes hardware, browser and a timing target. Always report both.
+This is the target contract as of 2026-12-17. The [profiles](../bench/profiles.json) mirror this matrix, every one marked `unconfirmed` until M14a R1 records owner decisions. M14a must still reconcile the profiles and controller with approved targets. A quality tier describes features and resolution. A device profile describes hardware, browser and a timing target. Always report both.
 
 ## Provisional reference matrix
 
@@ -23,7 +23,7 @@ Confirm actual models and browsers in M14a. Record physical pixel dimensions, CS
 3. **Experience.** Replay in a visible tab under normal browser settings with dynamic resolution. Require sustained throughput at target in the throughput run, CPU and GPU p95 within profile and acceptable images at the minimum scale. For presentation report refresh ceiling, rAF interval p95 and fraction above 1.5× the slower of target period and display period. Proposed limit 1% in foreground steady state. rAF is a pacing proxy. A display cap alone cannot prove or disprove faster rendering.
 4. **Stress.** Report cold start, edits, camera cuts, resize, loss/restore and 30-minute thermal soak separately. Retain outliers and explain them. A fixed synthetic scene cannot certify a complete preset. A lower scale or disabled effect requires a new labeled result.
 
-The current [bench](../tools/bench.mjs) uses a development flag, 1080p and [serialized frames](../packages/engine/src/core/agent.ts). It reports CPU median/p95 and GPU medians, with recent pass samples. It gates medians only when a budget resolves. A null dev factor means **ungated**. A scalar factor cannot certify another GPU. M14a owns the missing measurements. Keep a portable preset test alongside minimum-capability emulation.
+The [bench](../tools/bench.mjs) uses a development flag, 1080p, isolated runs with a separate cold start and an optional moving run. It reports raw samples, per-pass and whole-frame median/p95, CPU, tracked GPU bytes, caps and preset. The [gate](../tools/gate.mjs) checks the worst run's p95. A null dev factor, an unconfirmed profile or a missing quality floor means **ungated**. A scalar factor cannot certify another GPU. M14a owns the missing measurements. Keep a portable preset test alongside minimum-capability emulation.
 
 ## Weight and memory
 

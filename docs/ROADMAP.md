@@ -39,7 +39,7 @@ Each record owns its state, requirements (R), verification (V), owner validation
 | M11 | Water and ice | Planned | [M11](milestones/M11_WATER_ICE.md) |
 | M12 | Tilt-shift depth of field | Planned | [M12](milestones/M12_DEPTH_OF_FIELD.md) |
 | M13 | Froxel fog and local lights | Planned | [M13](milestones/M13_FOG_LOCAL_LIGHTS.md) |
-| M14 | Device matrix and performance gate | Planned | [M14](milestones/M14_DEVICE_MATRIX.md) |
+| M14 | Device matrix and performance gate | In progress | [M14](milestones/M14_DEVICE_MATRIX.md) |
 | M15 | Experiment lab | Planned | [M15](milestones/M15_EXPERIMENT_LAB.md) |
 | M16 | Transmission | Planned | [M16](milestones/M16_TRANSMISSION.md) |
 | M17 | Octahedral impostors | Planned | [M17](milestones/M17_OCTAHEDRAL_IMPOSTORS.md) |
