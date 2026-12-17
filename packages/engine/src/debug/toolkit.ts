@@ -18,7 +18,7 @@ import { cpuLinesPass, createDebugDraw } from './draw'
 import { createGizmo } from './gizmo'
 import { createGrid } from './grid'
 import { createPicker } from './pick'
-import { copyTexture, toPng, toValues } from './readback'
+import { copyBuffer, copyTexture, toPng, toValues } from './readback'
 import { createDebugSolids } from './solids'
 import { createStats } from './stats'
 import { createPresent, culls, VIEW_MODES } from './views'
@@ -102,7 +102,10 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
             reads: [name],
             writes: [CANVAS],
             record: (encoder, ctx) => {
-              read = copyTexture(ctx.gpu, encoder, ctx.read(name), mip, [0, 0, layer])
+              const r: GPUTexture | GPUBuffer = ctx.read(name)
+              read = r instanceof GPUBuffer
+                ? copyBuffer(ctx.gpu, encoder, r)
+                : copyTexture(ctx.gpu, encoder, r, mip, [0, 0, layer])
             },
           },
         ]))

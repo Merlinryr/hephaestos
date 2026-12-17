@@ -8,11 +8,12 @@ export function createShadows(world: SceneGpu, opts: Lighting) {
   const size = opts.resolution ?? 1024
   const usage = GPUBufferUsage.STORAGE
   const flags = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
-  const mask = opts.receiverMask !== false
+  // shortcut: the mask only knows on-screen receivers, so GI (M09) reads unmasked maps; M09/M13 add their receivers to it.
+  const mask = opts.receiverMask !== false && !opts.gi
   const fit = { CASCADE_COUNT: count, MAP_SIZE: size }
   return [
     kernel('shadow.range', 'shadows/range.wgsl', { depth: 'depth' }, {
-      'sun.range': { size: 8, usage: usage | GPUBufferUsage.COPY_DST },
+      'sun.range': { size: 8, usage: usage | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC },
     }),
     kernel('shadow.fit', 'shadows/fit.wgsl', { 'sun.range': 'buffer', 'environment': 'buffer' }, {
       'sun.views': { size: 64 * count, usage },

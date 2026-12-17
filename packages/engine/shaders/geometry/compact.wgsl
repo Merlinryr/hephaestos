@@ -61,19 +61,24 @@ fn slotOf(i: u32) -> u32 {
 // Rank of this invocation in `slot` (NONE: none). One global atomic per (workgroup, slot), not per instance (GG2-36).
 // Call in uniform control flow.
 fn append(l: u32, slot: u32) -> u32 {
+  return appendIn(l, slot, 0u, arrayLength(&slots));
+}
+
+// slot: NONE or in [at, at + span).
+fn appendIn(l: u32, slot: u32, at: u32, span: u32) -> u32 {
   // Common case: one counter per slot. Each lane publishes one aggregated count.
-  if arrayLength(&slots) <= 64u {
+  if span <= 64u {
     var offset = 0u;
     if slot != NONE {
-      offset = atomicAdd(&counts[slot], 1u);
+      offset = atomicAdd(&counts[slot - at], 1u);
     }
     workgroupBarrier();
     let n = atomicExchange(&counts[l], 0u);
     if n > 0u {
-      bases[l] = atomicAdd(&slots[l].count, n);
+      bases[l] = atomicAdd(&slots[at + l].count, n);
     }
     workgroupBarrier();
-    return select(NONE, bases[min(slot, 63u)] + offset, slot != NONE);
+    return select(NONE, bases[min(slot - at, 63u)] + offset, slot != NONE);
   }
   keys[l] = slot;
   workgroupBarrier();
@@ -309,7 +314,7 @@ fn cullViews(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_
     if live && inView(i, views[v],v) {
       slot = v * n + base;
     }
-    let r = append(l, slot);
+    let r = appendIn(l, slot, v * n, n);
     if i < cap {
       rank[v * cap + i] = r;
     }

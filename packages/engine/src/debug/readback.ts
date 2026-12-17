@@ -41,6 +41,28 @@ export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTe
   }
 }
 
+/** A graph buffer as one row of r32uint texels (M08 V6: `sun.range`). It needs COPY_SRC. */
+export function copyBuffer(gpu: Gpu, encoder: GPUCommandEncoder, source: GPUBuffer) {
+  const buffer = gpu.device.createBuffer({
+    label: label('debug', 'readback'),
+    size: source.size,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  })
+  encoder.copyBufferToBuffer(source, 0, buffer, 0, source.size)
+  return async (): Promise<Pixels> => {
+    await buffer.mapAsync(GPUMapMode.READ)
+    const data = new DataView(buffer.getMappedRange().slice(0))
+    buffer.destroy()
+    return {
+      width: source.size / 4,
+      height: 1,
+      format: 'r32uint',
+      data,
+      bytesPerRow: source.size,
+    }
+  }
+}
+
 function half(h: number): number {
   const e = h >> 10 & 0x1F
   const m = h & 0x3FF
@@ -76,6 +98,10 @@ const CHANNELS: Partial<Record<GPUTextureFormat, [number, (d: DataView, o: numbe
   r32float: [
     1,
     (d, o) => d.getFloat32(o, true),
+  ],
+  r32uint: [
+    1,
+    (d, o) => d.getUint32(o, true),
   ],
   depth32float: [
     1,
