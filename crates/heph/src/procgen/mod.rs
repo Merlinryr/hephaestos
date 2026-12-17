@@ -9,11 +9,13 @@ pub const FULL: u32 = 0;
 pub const HALF: u32 = 1;
 
 /// One single-skin wall along a polyline (x, z at y = 0) in running bond, one instance per brick.
-/// - `brick` is the pitch, mortar included. A segment stretches it so whole bricks fit (shortcut: short segments show the stretch).
-/// - Odd rows start and end with half bricks. Each segment fills only its own [0, length], so no corner gets two bricks.
+/// - `brick` is the pitch, mortar included. A segment only stretches it, so whole bricks fit and never overlap at jitter 0.
+/// - Odd rows start and end with half bricks.
+/// - Corners: a segment runs half a thickness past its end and the next starts half a thickness in. Exact at right angles;
+///   sharper or wider angles overlap on the inside.
 /// - A brick is left out when its box overlaps an opening: along-wall distance from the first point, and height.
 ///
-/// `None` on invalid input or above `MAX_BRICKS`.
+/// `None` on invalid input (including a segment shorter than one pitch after the corner rule) or above `MAX_BRICKS`.
 pub fn wall(input: &WallIn, points: &[WallPoint], openings: &[Opening]) -> Option<Vec<Brick>> {
     let [bx, by, bz] = input.brick;
     let positive = |v: f32| v.is_finite() && v > 0.0;
@@ -22,15 +24,23 @@ pub fn wall(input: &WallIn, points: &[WallPoint], openings: &[Opening]) -> Optio
         return None;
     }
     let rows = (input.height / by) as usize;
+    let last = points.len() - 2;
     let segments: Vec<_> = points
         .windows(2)
-        .map(|w| {
+        .enumerate()
+        .map(|(i, w)| {
             let (dx, dz) = (w[1].x - w[0].x, w[1].z - w[0].z);
             let len = (dx * dx + dz * dz).sqrt();
-            (w[0], dx, dz, len, ((len / bx).round() as usize).max(1))
+            let lo = if i > 0 { bz * 0.5 } else { 0.0 };
+            let hi = len + if i < last { bz * 0.5 } else { 0.0 };
+            (w[0], dx, dz, len, lo, hi)
         })
         .collect();
-    let upper = segments.iter().try_fold(0usize, |t, s| t.checked_add(rows.checked_mul(s.4 + 1)?))?;
+    if segments.iter().any(|s| !(s.5 - s.4 >= bx) || !s.3.is_finite()) {
+        return None;
+    }
+    // Checked: in wasm usize is 32 bits and a huge span saturates.
+    let upper = segments.iter().try_fold(0usize, |t, s| t.checked_add(rows.checked_mul((((s.5 - s.4) / bx) as usize).checked_add(1)?)?))?;
     if upper > MAX_BRICKS {
         return None;
     }
@@ -39,24 +49,22 @@ pub fn wall(input: &WallIn, points: &[WallPoint], openings: &[Opening]) -> Optio
     let j = input.jitter;
     let mut out = Vec::with_capacity(upper);
     let mut start = 0.0;
-    for &(a, dx, dz, len, n) in &segments {
-        if len == 0.0 {
-            continue;
-        }
+    for &(a, dx, dz, len, lo, hi) in &segments {
         let (ux, uz) = (dx / len, dz / len);
         // Turns local +x onto the segment direction (rotation about +y).
         let yaw = (-uz).atan2(ux);
-        let p = len / n as f32;
+        let n = ((hi - lo) / bx) as usize;
+        let p = (hi - lo) / n as f32;
         for r in 0..rows {
             let y = (r as f32 + 0.5) * by;
             // (center along the segment, length, variant)
             let row: Vec<(f32, f32, u32)> = if r % 2 == 1 {
-                let mut v = vec![(p * 0.25, p * 0.5, HALF)];
-                v.extend((0..n - 1).map(|k| (p * (k as f32 + 1.0), p, FULL)));
-                v.push((len - p * 0.25, p * 0.5, HALF));
+                let mut v = vec![(lo + p * 0.25, p * 0.5, HALF)];
+                v.extend((0..n - 1).map(|k| (lo + p * (k as f32 + 1.0), p, FULL)));
+                v.push((hi - p * 0.25, p * 0.5, HALF));
                 v
             } else {
-                (0..n).map(|k| (p * (k as f32 + 0.5), p, FULL)).collect()
+                (0..n).map(|k| (lo + p * (k as f32 + 0.5), p, FULL)).collect()
             };
             for (s, w, variant) in row {
                 let (lo, hi) = (start + s - w * 0.5, start + s + w * 0.5);
@@ -68,10 +76,11 @@ pub fn wall(input: &WallIn, points: &[WallPoint], openings: &[Opening]) -> Optio
                 out.push(Brick {
                     pos: [a.x + ux * along - uz * out_of_plane, y, a.z + uz * along + ux * out_of_plane],
                     yaw: yaw + rng.range(-0.04, 0.04) * j,
-                    // Only shrinks, so neighbours never overlap.
+                    // Only shrinks: a brick never grows past its slot.
                     scale: 1.0 - rng.f32() * 0.04 * j,
                     variant,
                     material: rng.next_u32() % input.materials.max(1),
+                    pad: 0,
                 });
             }
         }
@@ -145,7 +154,29 @@ mod tests {
             along > 0.0 && along < len && off <= 0.05 * BRICK[2] + 1e-5 && ((-dz / len).atan2(dx / len) - b.yaw).abs() <= 0.04 + 1e-5
         };
         assert!(b.iter().all(|b| near(b, pts[0], pts[1]) || near(b, pts[1], pts[2])));
-        assert_eq!(b.iter().filter(|b| near(b, pts[1], pts[2])).count(), 4 * 16 + 4 * 17);
+        // 4 m less half a thickness: 15 bricks at a stretched pitch.
+        assert_eq!(b.iter().filter(|b| near(b, pts[1], pts[2])).count(), 4 * 15 + 4 * 16);
+    }
+
+    #[test]
+    fn no_overlap_at_zero_jitter_corners_included() {
+        // A right-angle corner and a 1.15 m leg, where rounding would squeeze the pitch below a brick.
+        let b = wall(&WallIn { jitter: 0.0, ..input(3, 0) }, &[pt(0.0, 0.0), pt(2.0, 0.0), pt(2.0, 1.15)], &[]).unwrap();
+        // Footprints at full pitch length (no mortar): the worst case of the meshes TS builds.
+        let rect = |b: &Brick| {
+            let half = if b.variant == HALF { BRICK[0] * 0.25 } else { BRICK[0] * 0.5 };
+            let (c, s) = (b.yaw.cos().abs(), b.yaw.sin().abs());
+            let (ex, ez) = (c * half + s * BRICK[2] * 0.5, s * half + c * BRICK[2] * 0.5);
+            [b.pos[0] - ex, b.pos[0] + ex, b.pos[2] - ez, b.pos[2] + ez]
+        };
+        for (i, x) in b.iter().enumerate() {
+            for y in &b[i + 1..] {
+                let (r, q) = (rect(x), rect(y));
+                let overlap = (r[1].min(q[1]) - r[0].max(q[0])).min(r[3].min(q[3]) - r[2].max(q[2]));
+                assert!(x.pos[1] != y.pos[1] || overlap < 1e-4, "{x:?} overlaps {y:?}");
+            }
+        }
+        assert!(wall(&input(3, 0), &[pt(0.0, 0.0), pt(2.0, 0.0), pt(2.0, 0.3)], &[]).is_none());
     }
 
     #[test]

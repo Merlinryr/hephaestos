@@ -334,9 +334,10 @@ export interface Brick {
   scale: number
   variant: number
   material: number
+  pad: number
 }
 
-export const BrickLayout = { size: 32, align: 16, offsets: { pos: 0, yaw: 12, scale: 16, variant: 20, material: 24 } } as const
+export const BrickLayout = { size: 32, align: 16, offsets: { pos: 0, yaw: 12, scale: 16, variant: 20, material: 24, pad: 28 } } as const
 
 export function readBrick(dv: DataView, at = 0): Brick {
   return {
@@ -345,6 +346,7 @@ export function readBrick(dv: DataView, at = 0): Brick {
     scale: dv.getFloat32(at + 16, true),
     variant: dv.getUint32(at + 20, true),
     material: dv.getUint32(at + 24, true),
+    pad: dv.getUint32(at + 28, true),
   }
 }
 
@@ -356,4 +358,5 @@ export function writeBrick(dv: DataView, v: Brick, at = 0): void {
   dv.setFloat32(at + 16, v.scale, true)
   dv.setUint32(at + 20, v.variant, true)
   dv.setUint32(at + 24, v.material, true)
+  dv.setUint32(at + 28, v.pad, true)
 }

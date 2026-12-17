@@ -36,5 +36,5 @@
   },
   "WallPoint": { "x": "f32", "z": "f32" },
   "Opening": { "start": "f32", "end": "f32", "bottom": "f32", "top": "f32" },
-  "Brick": { "pos": "vec3f", "yaw": "f32", "scale": "f32", "variant": "u32", "material": "u32" }
+  "Brick": { "pos": "vec3f", "yaw": "f32", "scale": "f32", "variant": "u32", "material": "u32", "pad": "u32" }
 }

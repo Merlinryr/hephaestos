@@ -154,6 +154,7 @@ pub struct Brick {
     pub scale: f32,
     pub variant: u32,
     pub material: u32,
+    pub pad: u32,
 }
 
 const _: () = {
@@ -163,4 +164,5 @@ const _: () = {
     assert!(core::mem::offset_of!(Brick, scale) == 16);
     assert!(core::mem::offset_of!(Brick, variant) == 20);
     assert!(core::mem::offset_of!(Brick, material) == 24);
+    assert!(core::mem::offset_of!(Brick, pad) == 28);
 };

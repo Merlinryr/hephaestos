@@ -30,19 +30,22 @@ async function instances() {
 it('procgen_bricks is byte-identical across runs and wasm instances, and rejects bad input', async () => {
   const [a, b] = await instances()
   const out = runJob(a!, 'procgen_bricks', wallInput(L_WALL))
-  // Two 2 m segments, 8 rows: 4 × 8 full + 4 × (7 full + 2 half) each.
-  expect(out.byteLength).toBe(2 * 68 * BrickLayout.size)
+  // 8 rows. The first leg runs half a thickness past the corner (8 bricks a row), the second starts half a thickness in (7).
+  expect(out.byteLength).toBe((4 * 8 + 4 * 9 + 4 * 7 + 4 * 8) * BrickLayout.size)
   expect(new Uint8Array(runJob(a!, 'procgen_bricks', wallInput(L_WALL)))).toEqual(new Uint8Array(out))
   expect(new Uint8Array(runJob(b!, 'procgen_bricks', wallInput(L_WALL)))).toEqual(new Uint8Array(out))
   expect(new Uint8Array(runJob(b!, 'procgen_bricks', wallInput({ ...L_WALL, seed: 8 })))).not.toEqual(new Uint8Array(out))
   expect(() => runJob(a!, 'procgen_bricks', wallInput(L_WALL).slice(0, -1))).toThrow(/rejected/)
-  expect(() => runJob(a!, 'procgen_bricks', wallInput({
-    ...L_WALL,
-    points: [
-      [0, 0],
-      [1e6, 0],
-    ],
-  }))).toThrow(/rejected/)
+  // Over the cap, and a span whose brick count overflows wasm's 32-bit usize.
+  for (const far of [1e6, 1e10]) {
+    expect(() => runJob(a!, 'procgen_bricks', wallInput({
+      ...L_WALL,
+      points: [
+        [0, 0],
+        [far, 0],
+      ],
+    }))).toThrow(/rejected/)
+  }
   expect(() => runJob(a!, 'nope', wallInput(L_WALL))).toThrow(/unknown job/)
 })
 
@@ -56,7 +59,7 @@ it('spawns bricks lengthwise along their segment', async () => {
   scene.update()
   for (const h of handles) {
     const { world: w, transform: { pos }, mesh } = scene.get(h)!
-    const along = pos[2] < 0.1 && pos[0] < 1.95
+    const along = Math.abs(pos[2]) < 0.03
       ? [1, 0, 0]
       : [0, 0, 1]
     const x = [w[0]!, w[4]!, w[8]!]

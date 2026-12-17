@@ -76,4 +76,5 @@ struct Brick {
   scale: f32,
   variant: u32,
   material: u32,
+  pad: u32,
 }
