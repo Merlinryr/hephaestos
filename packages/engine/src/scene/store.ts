@@ -34,9 +34,12 @@ export class Store {
   /** Parent handle or `NONE`. */
   parent: Uint32Array<ArrayBuffer>
   gen: Uint8Array<ArrayBuffer>
-  /** Local transform changed since the last hierarchy update. */
-  transformsPending = false
+  /** Local transforms changed since the last hierarchy update: none, the slots in `staleList`, or all of them. */
+  pending: 'none' | 'some' | 'all' = 'none'
   stale: Uint8Array<ArrayBuffer>
+  staleList: number[] = []
+  /** Live children per slot. */
+  children: Uint32Array<ArrayBuffer>
   /** Hierarchy pass that last rewrote the world matrix. */
   moved: Uint32Array<ArrayBuffer>
   gpuDirty: Uint8Array<ArrayBuffer>
@@ -58,6 +61,7 @@ export class Store {
     this.parent = new Uint32Array(capacity)
     this.gen = new Uint8Array(capacity)
     this.stale = new Uint8Array(capacity)
+    this.children = new Uint32Array(capacity)
     this.moved = new Uint32Array(capacity)
     this.gpuDirty = new Uint8Array(capacity)
     this.orderPos = new Uint32Array(capacity)
@@ -87,6 +91,8 @@ export class Store {
     }
     this.orderPos[i] = this.orderLen
     this.order[this.orderLen++] = i
+    if (this.parent[i] !== NONE)
+      this.children[indexOf(this.parent[i]!)]!++
   }
 
   kill(i: number): void {
@@ -98,14 +104,24 @@ export class Store {
   }
 
   markStale(i?: number): void {
-    this.transformsPending = true
-    if (i === undefined)
+    if (i === undefined) {
       this.stale.fill(1, 0, this.count)
-    else
+      this.pending = 'all'
+    }
+    else if (!this.stale[i]) {
       this.stale[i] = 1
+      this.staleList.push(i)
+      if (this.pending === 'none')
+        this.pending = 'some'
+    }
   }
 
-  markGpu(i: number): void {
+  markGpu(i?: number): void {
+    if (i === undefined) {
+      this.gpuDirty.fill(1, 0, this.count)
+      ;[this.lo, this.hi] = [0, this.count - 1]
+      return
+    }
     if (this.gpuDirty[i])
       return
     this.gpuDirty[i] = 1
@@ -119,12 +135,15 @@ export class Store {
   takeDirty(): number[] {
     const out: number[] = []
     const d = this.gpuDirty
-    for (let i = this.lo; i <= this.hi; i++) {
-      if (!d[i])
-        continue
-      const start = i
-      while (i <= this.hi && d[i])
-        d[i++] = 0
+    const end = this.hi + 1
+    for (let i = this.lo; i < end;) {
+      const start = d.indexOf(1, i)
+      if (start < 0 || start >= end)
+        break
+      i = d.indexOf(0, start)
+      if (i < 0 || i > end)
+        i = end
+      d.fill(0, start, i)
       out.push(start, i - start)
     }
     this.lo = Infinity
@@ -144,12 +163,15 @@ export class Store {
   /** Puts a slot back to a snapshot, moving it in or out of the free list and order when liveness changes. */
   restore(i: number, s: Uint32Array): void {
     const was = this.alive(i)
+    const now = (s[T + FLAGS]! & ALIVE) !== 0
+    // Unlink while `parent` still names the live parent, so its child count drops.
+    if (was && !now)
+      this.unlink(i)
     const liveGen = this.gen[i]!
     this.localU.set(s.subarray(0, T), i * T)
     this.worldU.set(s.subarray(T, T + I), i * I)
     this.parent[i] = s[T + I]!
     this.gen[i] = s[T + I + 1]!
-    const now = (s[T + FLAGS]! & ALIVE) !== 0
     if (!was && now) {
       const k = this.free.lastIndexOf(i)
       this.free.splice(k, 1)
@@ -159,7 +181,6 @@ export class Store {
       // Like `kill`: the handle that was live must go stale, even when undoing a spawn.
       this.gen[i] = liveGen + 1
       this.free.push(i)
-      this.unlink(i)
     }
     this.markStale(i)
     this.markGpu(i)
@@ -168,6 +189,8 @@ export class Store {
   private unlink(i: number): void {
     this.order[this.orderPos[i]!] = NONE
     this.holes++
+    if (this.parent[i] !== NONE)
+      this.children[indexOf(this.parent[i]!)]!--
   }
 
   private compact(): void {
@@ -194,12 +217,12 @@ export class Store {
     this.parent = grow(this.parent, n)
     this.gen = grow(this.gen, n)
     this.stale = grow(this.stale, n)
+    this.children = grow(this.children, n)
     this.moved = grow(this.moved, n)
     this.gpuDirty = grow(this.gpuDirty, n)
     this.orderPos = grow(this.orderPos, n)
     this.capacity = n
     // The GPU buffer is re-created at the new size, so every used slot uploads again.
-    this.gpuDirty.fill(1, 0, this.count)
-    ;[this.lo, this.hi] = [0, this.count - 1]
+    this.markGpu()
   }
 }
