@@ -220,6 +220,7 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
         return view
       },
       setView,
+      gizmo: g.state,
       passes: () => engine.graph.passes.map(p => p.name),
       disabled: () => engine.graph.dump().disabled,
       toggle: (name: string) => engine.graph.toggle(name),

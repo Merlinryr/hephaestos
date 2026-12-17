@@ -73,7 +73,7 @@ Lanes: `debug` (R1–R11), `test` (R12). Runs in parallel with [M06](M06_GPU_DRI
     - **R8 open:** the compute pass that turns M06 indexed indirect args into non-indexed ones lands with M06.
   - R9b: debug solids are one draw over every slot. Each vertex carries its primitive id, and mismatches are clipped (a `shortcut:`). Until M07, `material` is a packed sRGB colour.
   - R10:
-    - Overlay layout: `components/atoms` (bar, stat), `molecules` (pass-row, view-picker), `organisms/debug-overlay`. Backtick toggles it.
+    - Overlay layout: `components/atoms` (bar, stat), `molecules` (pass-row, picker), `organisms/debug-overlay`. Backtick toggles it.
     - Draw and dispatch counts come from dev-only wrappers on the pass encoders. Rates are over 120 animation frames.
     - Debug overlay passes are summed against the 0.2 ms of architecture §5.
     - "Visible" equals live instances until M06 culls.
@@ -81,7 +81,7 @@ Lanes: `debug` (R1–R11), `test` (R12). Runs in parallel with [M06](M06_GPU_DRI
     - `golden.cases` adds per-case `view`, `camera` and `select` captures of one scene.
   - V1: `pnpm test:gpu` passes all 11 goldens, including `debug-room`, `.normals`, `.depth`, `.wireframe`, `.gizmo` and `.grid-grazing`. `debug-room` also passes with `--caps=min`.
   - V2–V4: `pnpm test:debug` (Playwright, real pointer and keyboard).
-    - A 100 px X-axis drag moves x 0 → 1.39 with y and z unchanged, and one undo restores the transform exactly.
+    - A 100 px X-axis drag moves x 0 → 2.82 with y and z unchanged (1.39 before the 2026-12-17 jitter fix), and one undo restores the transform exactly.
     - `camera.set` → `camera.get` round-trips, and Tab orbit → fly → orbit moves the position by 0.
     - A click selects the handle.
   - V5: `pnpm bench debug-lines` (dev profile, RTX 40 laptop). GPU for the line append plus `debug.lines`: 0.18–0.28 ms over 3 runs, against 0.3 ms. 10k CPU lines cost ~0.95 ms of CPU, after caching packed colours (3.26 ms before).
@@ -90,3 +90,5 @@ Lanes: `debug` (R1–R11), `test` (R12). Runs in parallel with [M06](M06_GPU_DRI
     - The browser pane's screenshots can show only part of the viewport and its picks read 0 while the pane resizes. Check visuals with headless captures.
     - The pane's GPU ms read 0 without `--enable-webgpu-developer-features`, because of the timestamp quantization from M04.
 - 2026-12-17: Merged into main with M04. A second TS scene store, built in parallel on `feat/m3-scene-core`, was dropped in favour of main's M03 `Scene`, and M05 was ported to it (see the M03 log). `NONE` is `0xFFFFFFFF` and handle 0 is live, so `__heph.select()` with no handle clears the selection. Re-verified on main: `pnpm check`, `pnpm size`, all 11 goldens and `pnpm test:debug` (V2–V4) pass.
+- 2026-12-17: Touch prep for VA1. The canvas has `touch-action: none`, so pinch and drag reach the controls instead of zooming or scrolling the page. The overlay keeps a toolbar visible: a stats button (same as `` ` ``) and gizmo mode, space and snap pickers, synced with the W/E/R/X keys. `view-picker` became the generic `picker` molecule. `pnpm check` and `pnpm test:debug` pass.
+- 2026-12-17: Translate drags jittered. Axis drags measured the pointer from the current center, which the drag itself moves once a frame updates the world matrix, so steps alternated (+0.32, −0.01, …). Drags now measure from the center at drag start. `pnpm test:debug` checks that equal mouse steps move by near-equal amounts, with a frame between moves.

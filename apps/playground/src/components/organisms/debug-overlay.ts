@@ -1,7 +1,7 @@
-import type { Stats } from '@heph/engine/debug'
+import type { GizmoMode, GizmoSpace, Stats } from '@heph/engine/debug'
 import { stat } from '../atoms/stat'
 import { passRow } from '../molecules/pass-row'
-import { viewPicker } from '../molecules/view-picker'
+import { picker } from '../molecules/picker'
 
 interface OverlayApi {
   stats: () => Stats
@@ -11,15 +11,27 @@ interface OverlayApi {
   passes: () => string[]
   disabled: () => string[]
   toggle: (name: string) => boolean
+  gizmo: { mode: GizmoMode, space: GizmoSpace, snap: boolean }
 }
 
 const mib = (b: number): string => `${(b / 2 ** 20).toFixed(1)} MiB`
 
-/** R10: frame stats, per-pass GPU bars against budget, pass toggles and the view picker. ` toggles it. */
+/** R10: frame stats, per-pass GPU bars against budget, pass toggles and the view picker. ` or the stats button toggles them. Gizmo pickers stay visible for touch. */
 export function debugOverlay(api: OverlayApi): void {
   const el = document.createElement('aside')
   el.className = 'overlay'
-  el.hidden = true
+  const body = document.createElement('div')
+  body.hidden = true
+  const g = api.gizmo
+  const tools = [
+    picker('gizmo', ['translate', 'rotate', 'scale'], g.mode, v => g.mode = v as GizmoMode),
+    picker('space', ['world', 'local'], g.space, v => g.space = v as GizmoSpace),
+    picker('snap', ['off', 'on'], 'off', v => g.snap = v === 'on'),
+  ]
+  const toggle = Object.assign(document.createElement('button'), { textContent: 'stats' })
+  const bar = document.createElement('div')
+  bar.className = 'tools'
+  bar.append(toggle, ...tools.map(t => t.el))
   const head = [
     'fps',
     'frame / cpu / gpu ms',
@@ -32,11 +44,17 @@ export function debugOverlay(api: OverlayApi): void {
   ].map(stat)
   const rows = new Map<string, ReturnType<typeof passRow>>()
   const list = document.createElement('div')
-  el.append(...head.map(s => s.el), viewPicker(api.views(), api.view, m => void api.setView(m)), list)
+  body.append(...head.map(s => s.el), picker('view', api.views(), api.view, m => void api.setView(m)).el, list)
+  el.append(bar, body)
   document.body.append(el)
 
   const refresh = (): void => {
-    if (el.hidden)
+    ;[
+      g.mode,
+      g.space,
+      g.snap ? 'on' : 'off',
+    ].forEach((v, i) => tools[i]!.set(v))
+    if (body.hidden)
       return
     const s = api.stats()
     ;[
@@ -62,10 +80,13 @@ export function debugOverlay(api: OverlayApi): void {
     }
   }
   setInterval(refresh, 250)
+  const show = (): void => {
+    body.hidden = !body.hidden
+    refresh()
+  }
+  toggle.addEventListener('click', show)
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Backquote') {
-      el.hidden = !el.hidden
-      refresh()
-    }
+    if (e.code === 'Backquote')
+      show()
   })
 }
