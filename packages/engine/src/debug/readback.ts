@@ -1,20 +1,11 @@
 import type { Gpu } from '../gpu'
-import { label } from '../gpu'
-
-const BYTES: Partial<Record<GPUTextureFormat, number>> = {
-  rgba8unorm: 4,
-  bgra8unorm: 4,
-  rgba16float: 8,
-  r32float: 4,
-  r32uint: 4,
-  depth32float: 4,
-}
+import { label, TEXEL_BYTES } from '../gpu'
 
 export interface Pixels { width: number, height: number, format: GPUTextureFormat, data: DataView, bytesPerRow: number }
 
 /** Records a copy of a texture region into a mappable buffer; `read()` after submit maps it. */
 export function copyTexture(gpu: Gpu, encoder: GPUCommandEncoder, texture: GPUTexture, origin: [number, number] = [0, 0], size: [number, number] = [texture.width, texture.height]) {
-  const bpp = BYTES[texture.format]
+  const bpp = TEXEL_BYTES[texture.format]
   if (!bpp)
     throw new Error(`readback: unsupported format ${texture.format}`)
   const bytesPerRow = Math.ceil(size[0] * bpp / 256) * 256
@@ -74,7 +65,7 @@ export async function toPng({ width, height, format, data, bytesPerRow }: Pixels
   const px = out.data
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = y * bytesPerRow + x * (BYTES[format] ?? 4)
+      const i = y * bytesPerRow + x * (TEXEL_BYTES[format] ?? 4)
       const o = (y * width + x) * 4
       px[o + 3] = 255
       if (format === 'rgba16float') {

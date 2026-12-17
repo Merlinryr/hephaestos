@@ -1,29 +1,11 @@
 import type { Plan } from './compile'
 import type { BufferDecl, Size, TextureDecl } from './pass'
+import { TEXEL_BYTES } from '../gpu/conventions'
 import { isTexture, lifetime } from './compile'
 
 export interface Factory<T, B> {
   texture: (label: string, decl: TextureDecl, size: Size) => T
   buffer: (label: string, decl: BufferDecl) => B
-}
-
-// shortcut: formats the engine uses so far; extend when a pass declares another (unknown formats count 0 bytes).
-const BYTES: Partial<Record<GPUTextureFormat, number>> = {
-  'r8unorm': 1,
-  'rg8unorm': 2,
-  'rgba8unorm': 4,
-  'rgba8unorm-srgb': 4,
-  'bgra8unorm': 4,
-  'r16float': 2,
-  'rg16float': 4,
-  'rgba16float': 8,
-  'r32float': 4,
-  'r32uint': 4,
-  'rg32float': 8,
-  'rgba32float': 16,
-  'rg11b10ufloat': 4,
-  'rgb10a2unorm': 4,
-  'depth32float': 4,
 }
 
 export function textureSize(decl: TextureDecl, render: Size, output: Size): Size {
@@ -52,7 +34,7 @@ export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Fac
     const count = lifetime(decl) === 'history'
       ? 2
       : 1
-    bytes.push(size[0] * size[1] * (BYTES[decl.format] ?? 0) * count)
+    bytes.push(size[0] * size[1] * (TEXEL_BYTES[decl.format] ?? 0) * count)
     return Array.from({ length: count }, (_, k) => make.texture(`graph/${names[i]}${count > 1
       ? `#${k}`
       : ''}`, decl, size))
