@@ -31,10 +31,18 @@ const len = Math.hypot(hx - g.screen[0], hy - g.screen[1])
 const [dx, dy] = [(hx - g.screen[0]) / len * 100, (hy - g.screen[1]) / len * 100]
 await page.mouse.move(hx, hy)
 await page.mouse.down()
-for (let i = 1; i <= 10; i++) await page.mouse.move(hx + dx * i / 10, hy + dy * i / 10)
+// A frame between moves lets the world matrix follow, as in a real drag.
+const xs = []
+for (let i = 1; i <= 10; i++) {
+  await page.mouse.move(hx + dx * i / 10, hy + dy * i / 10)
+  await $(() => new Promise(requestAnimationFrame))
+  xs.push((await $(x => __heph.scene.get(x), h)).transform.pos[0])
+}
 await page.mouse.up()
 await settle()
 const after = (await $(x => __heph.scene.get(x), h)).transform
+const steps = xs.map((x, i) => x - (xs[i - 1] ?? before.pos[0]))
+check(steps.every(s => Math.abs(s - steps[0]) < Math.abs(steps[0]) * 0.25), 'V2 equal mouse steps move by equal amounts', steps.map(s => s.toFixed(3)).join(' '))
 check(after.pos[0] !== before.pos[0] && after.pos[1] === before.pos[1] && after.pos[2] === before.pos[2] && JSON.stringify(after.rot) === JSON.stringify(before.rot), 'V2 X-axis drag moves along X only', `x ${before.pos[0]} → ${after.pos[0]}, y ${after.pos[1]}, z ${after.pos[2]}`)
 check(await $(x => __heph.state().selection === x, h), 'V2 the drag keeps the selection')
 await $(() => __heph.scene.undo())

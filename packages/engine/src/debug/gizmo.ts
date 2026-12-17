@@ -63,7 +63,7 @@ export function createGizmo(engine: Engine, world: SceneGpu, draw: DebugDraw, se
   const scene = world.scene
   const state = { mode: 'translate' as GizmoMode, space: 'world' as GizmoSpace, snap: false }
   let hover: Part | undefined
-  let drag: { part: Part, h: Handle, t0: number, p0: Vec3, local: Transform, linear: number[], rot: Quat, snap: boolean } | undefined
+  let drag: { part: Part, h: Handle, c0: Vec3, t0: number, p0: Vec3, local: Transform, linear: number[], rot: Quat, snap: boolean } | undefined
 
   const worldRot = (h: Handle): Quat => {
     const e = scene.get(h)!
@@ -157,6 +157,8 @@ export function createGizmo(engine: Engine, world: SceneGpu, draw: DebugDraw, se
 
   const apply = (g: Frame, r: Ray, ctrl: boolean): void => {
     const d = drag!
+    // Measure from the drag-start center: the current one follows the edit and would feed it back.
+    g = { ...g, c: d.c0 }
     const a = anchor(g, d.part, r)
     if (!a)
       return
@@ -246,6 +248,7 @@ export function createGizmo(engine: Engine, world: SceneGpu, draw: DebugDraw, se
       drag = {
         part,
         h: g.h,
+        c0: g.c,
         t0: a.t,
         p0: a.p,
         local: structuredClone(e0.transform),
