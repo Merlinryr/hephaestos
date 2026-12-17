@@ -82,7 +82,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
   // `index` (one slot per dynamic offset) only without `indirect-first-instance`.
   let slots: { n: number, region: { slots: number, args: number }, slots: GPUBuffer, args: GPUBuffer, index: { buffer: GPUBuffer, group: GPUBindGroup } | undefined } | undefined
   // Per pass (0: prepass, 1: late).
-  let groups: { key: (GPUBuffer | number)[], compact: GPUBindGroup[], draw: GPUBindGroup[] } | undefined
+  let groups: { bundles: GPURenderBundle[], key: (GPUBuffer | number)[], compact: GPUBindGroup[], draw: GPUBindGroup[] } | undefined
 
   function slotBuffers(gpu: Gpu, n: number) {
     if (slots?.n === n)
@@ -178,21 +178,34 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         depthStoreOp: 'store',
       },
     })
-    pass.setPipeline(d.draw)
-    pass.setBindGroup(BIND_GROUP.frame, ctx.frame)
-    pass.setBindGroup(BIND_GROUP.pass, groups!.draw[p]!)
-    pass.setBindGroup(BIND_GROUP.material, d.empty)
-    pass.setVertexBuffer(0, world.meshes.vertices)
-    pass.setIndexBuffer(world.meshes.indices, 'uint32')
-    const align = d.gpu.caps.limits.minUniformBufferOffsetAlignment
-    world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
-      if (!mesh)
-        return
-      const slot = mesh * MAX_LODS + lod
-      if (s.index)
-        pass.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * align])
-      pass.drawIndexedIndirect(s.args, p * s.region.args + slot * ARGS_BYTES)
-    }))
+    const bundles = groups!.bundles
+    if (!bundles[p]) {
+      const id = label('geometry', loadOp === 'clear'
+        ? 'prepass'
+        : 'late')
+      const b = d.gpu.device.createRenderBundleEncoder({
+        label: id,
+        colorFormats: Object.values(GBUFFER),
+        depthStencilFormat: DEPTH_FORMAT,
+      })
+      b.setPipeline(d.draw)
+      b.setBindGroup(BIND_GROUP.frame, ctx.frame)
+      b.setBindGroup(BIND_GROUP.pass, groups!.draw[p]!)
+      b.setBindGroup(BIND_GROUP.material, d.empty)
+      b.setVertexBuffer(0, world.meshes.vertices)
+      b.setIndexBuffer(world.meshes.indices, 'uint32')
+      const align = d.gpu.caps.limits.minUniformBufferOffsetAlignment
+      world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
+        if (!mesh)
+          return
+        const slot = mesh * MAX_LODS + lod
+        if (s.index)
+          b.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * align])
+        b.drawIndexedIndirect(s.args, p * s.region.args + slot * ARGS_BYTES)
+      }))
+      bundles[p] = b.finish({ label: id })
+    }
+    pass.executeBundles([bundles[p]!])
     pass.end()
   }
 
@@ -345,6 +358,8 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       const meshes = world.meshes.meshes
       const s = slotBuffers(d.gpu, meshes.length * MAX_LODS)
       const key = [
+        world.meshes.vertices,
+        world.meshes.indices,
         world.buffer,
         world.meshes.table,
         d.visible.buffer,
@@ -370,6 +385,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
           ids: [d.ids.buffer, p * idsRegion, idsRegion] as Entry,
         })
         groups = {
+          bundles: [],
           key,
           compact: [0, 1].map(p => bind(d.compactLayout, [
             world.buffer,

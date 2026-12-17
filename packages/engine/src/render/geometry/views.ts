@@ -42,7 +42,7 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
     viewIndex: GPUBuffer
   } | undefined
   let lists: { n: number, slots: GPUBuffer, args: GPUBuffer, index: { buffer: GPUBuffer, group: GPUBindGroup } | undefined } | undefined
-  let groups: { key: GPUBuffer[], compact: GPUBindGroup, draw: GPUBindGroup, view: GPUBindGroup } | undefined
+  let groups: { bundles: GPURenderBundle[], key: GPUBuffer[], compact: GPUBindGroup, draw: GPUBindGroup, view: GPUBindGroup } | undefined
   const align = (gpu: Gpu) => gpu.caps.limits.minUniformBufferOffsetAlignment
 
   // A buffer of uniform u32s, the i-th at offset i × alignment, for dynamic offsets.
@@ -193,6 +193,8 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
       const s = slotLists(d.gpu, world.meshes.meshes.length * MAX_LODS)
       const viewsBuffer = ctx.buffer(views)
       const key = [
+        world.meshes.vertices,
+        world.meshes.indices,
         world.buffer,
         world.meshes.table,
         d.rank.buffer,
@@ -203,6 +205,7 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
       if (!groups || key.some((b, i) => b !== groups!.key[i])) {
         const whole = (b: GPUBuffer) => ({ buffer: b })
         groups = {
+          bundles: [],
           key,
           compact: device.createBindGroup({
             label: label(name, 'compact'),
@@ -299,20 +302,31 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
             depthStoreOp: 'store',
           },
         })
-        pass.setPipeline(d.draw)
-        pass.setBindGroup(BIND_GROUP.frame, ctx.frame)
-        pass.setBindGroup(BIND_GROUP.pass, groups.draw)
-        pass.setBindGroup(BIND_GROUP.material, groups.view, [v * a])
-        pass.setVertexBuffer(0, world.meshes.vertices)
-        pass.setIndexBuffer(world.meshes.indices, 'uint32')
-        world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
-          if (!mesh)
-            return
-          const slot = v * s.n + mesh * MAX_LODS + lod
-          if (s.index)
-            pass.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * a])
-          pass.drawIndexedIndirect(s.args, slot * ARGS_BYTES)
-        }))
+        const bundles = groups.bundles
+        if (!bundles[v]) {
+          const id = label(name, `view${v}`)
+          const b = d.gpu.device.createRenderBundleEncoder({
+            label: id,
+            colorFormats: [],
+            depthStencilFormat: DEPTH_FORMAT,
+          })
+          b.setPipeline(d.draw)
+          b.setBindGroup(BIND_GROUP.frame, ctx.frame)
+          b.setBindGroup(BIND_GROUP.pass, groups.draw)
+          b.setBindGroup(BIND_GROUP.material, groups.view, [v * a])
+          b.setVertexBuffer(0, world.meshes.vertices)
+          b.setIndexBuffer(world.meshes.indices, 'uint32')
+          world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
+            if (!mesh)
+              return
+            const slot = v * s.n + mesh * MAX_LODS + lod
+            if (s.index)
+              b.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * a])
+            b.drawIndexedIndirect(s.args, slot * ARGS_BYTES)
+          }))
+          bundles[v] = b.finish({ label: id })
+        }
+        pass.executeBundles([bundles[v]!])
         pass.end()
       }
     },
