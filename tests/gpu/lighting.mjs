@@ -132,6 +132,22 @@ try {
   const mask = error(base, await still({ ...query, mask: 0 }))
   const contact = error(base, await still({ ...query, contact: 0 }))
   console.log({ trail, upscale, mask, contact })
+  // M08 V6: the SDSM reduction keeps the reverse-Z nearest (largest) and farthest (smallest non-sky) depth of the frame.
+  const range = await (await open({ ...query, taa: 0 })).evaluate(async () => {
+    __heph.clock.reset()
+    __heph.step(1)
+    const depth = (await __heph.read('depth')).values.filter(v => v > 0)
+    const [near, far] = (await __heph.read('sun.range')).values
+    return {
+      got: Array.from(new Float32Array(new Uint32Array([near, ~far >>> 0]).buffer)),
+      want: [
+        depth.reduce((a, v) => Math.max(a, v)),
+        depth.reduce((a, v) => Math.min(a, v)),
+      ],
+    }
+  })
+  console.log({ range })
+  assert.deepEqual(range.got, range.want, 'SDSM reverse-Z extrema')
   const p = await open({ scene: 'cottage' })
   const crawl = await p.evaluate(async () => {
     __heph.clock.reset()

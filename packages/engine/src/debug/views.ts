@@ -2,6 +2,7 @@ import type { Pass } from '../graph'
 import type { SceneGpu } from '../scene/gpu'
 import type { Sun } from './solids'
 import { HDR_FORMAT } from '../gpu'
+import { createCascadeFrusta } from './cascades'
 import { createSamplePass } from './sample-pass'
 import { createDebugSolids, DEFAULT_SUN } from './solids'
 import { createWireframe } from './wireframe'
@@ -84,6 +85,11 @@ export const VIEW_MODES: Record<string, (world: SceneGpu, content: Pass[]) => Pa
           format: HDR_FORMAT,
           defines: { INTEGER: source === 'gbuffer.normal' },
         }),
+        ...(mode === 'cascades'
+          ? [
+              createCascadeFrusta(),
+            ]
+          : []),
       ]
     },
   ])),

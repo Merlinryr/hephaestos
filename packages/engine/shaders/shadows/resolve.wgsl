@@ -1,4 +1,13 @@
 #include "shading/common.wgsl"
+#include "shadows/cascade.wgsl"
+// R3: receiver depth bias in texels (plus slope bias from the environment), PCF edge margin, PCSS penumbra range in texels.
+const DEPTH_BIAS=.18;
+const EDGE_TEXELS=10.0;
+const PENUMBRA=vec2f(.85,4);
+// R6: contact march start offset, step and the thickness window (view-space metres).
+const CONTACT_OFFSET=.012;
+const CONTACT_STEP=.048;
+const CONTACT_THICKNESS=vec2f(.025,.12);
 @group(1) @binding(0) var<storage,read> env:Environment;
 @group(1) @binding(1) var depth:texture_depth_2d;
 @group(1) @binding(2) var normals:texture_2d<u32>;
@@ -20,19 +29,19 @@ fn shadow(p:vec3f,n:vec3f,phase:f32)->vec3f{
   let m=views[i];
   let texel=2/(length(vec3f(m[0].x,m[1].x,m[2].x))*res);
   let slope=1-clamp(dot(n,env.sun.xyz),0,1);
-  let c=m*vec4f(p+n*texel*(env.radiance.w+slope),1);
+  let c=sunCoord(m,p+n*texel*(env.radiance.w+slope),EDGE_TEXELS);
+  if c.w==0 {continue;}
   let uv=c.xy*vec2f(.5,-.5)+.5;
-  if any(abs(c.xy)>vec2f(1-10/res)) || c.z<0 || c.z>1 {continue;}
   let center=uv*res;
   let scale=length(vec3f(m[0].z,m[1].z,m[2].z));
-  let z=c.z+texel*scale*(.18+env.sky.w*slope);
+  let z=c.z+texel*scale*(DEPTH_BIAS+env.sky.w*slope);
   var blockers=0.0;
   var gap=0.0;
   for(var j=0;j<4;j++){
     let b=textureLoad(maps,vec2i(center+disk(j,4,phase)*3),i,0);
     if b>z {blockers+=1;gap+=b-z;}
   }
-  let radius=clamp(.85+.025*gap/(max(blockers,1)*scale*texel),.85,4);
+  let radius=clamp(PENUMBRA.x+.025*gap/(max(blockers,1)*scale*texel),PENUMBRA.x,PENUMBRA.y);
 #if TIER_LOW
   let taps=4;
 #else
@@ -61,13 +70,13 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   r=shadow(p,n,phase);
 #if CONTACT
   for(var j=1;j<=4;j++){
-   let c=frame.viewProj*vec4f(p+n*.012+env.sun.xyz*(f32(j)+.4*sin(phase))*.048,1);
+   let c=frame.viewProj*vec4f(p+n*CONTACT_OFFSET+env.sun.xyz*(f32(j)+.4*sin(phase))*CONTACT_STEP,1);
    let t=c.xy/c.w*vec2f(.5,-.5)+.5+frame.jitter/frame.renderSize;
    if c.w<=0 || any(t<=vec2f(0)) || any(t>=vec2f(1)){break;}
    let z=textureGather(depth,linearClamp,t);
    let a=max(max(z.x,z.y),max(z.z,z.w));
    let b=min(min(z.x,z.y),min(z.z,z.w));
-   if a>c.z/max(c.w-.025,.001) && b<c.z/max(c.w-.12,.001){r.x*=.45;break;}
+   if a>c.z/max(c.w-CONTACT_THICKNESS.x,.001) && b<c.z/max(c.w-CONTACT_THICKNESS.y,.001){r.x*=.45;break;}
   }
 #endif
   let prev=uv-textureLoad(velocity,q,0).xy;

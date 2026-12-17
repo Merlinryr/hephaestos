@@ -33,7 +33,7 @@ Each record owns its state, requirements (R), verification (V), owner validation
 | M05 | Debug toolkit and agent API | In progress | [M05](milestones/M05_DEBUG_TOOLKIT.md) |
 | M06 | GPU-driven geometry | In progress | [M06](milestones/M06_GPU_DRIVEN_GEOMETRY.md) |
 | M07 | Deferred shading and display | In progress | [M07](milestones/M07_DEFERRED_SHADING.md) |
-| M08 | Sun shadows | Planned | [M08](milestones/M08_SHADOWS.md) |
+| M08 | Sun shadows | In progress | [M08](milestones/M08_SHADOWS.md) |
 | M09 | Global illumination | Planned | [M09](milestones/M09_GLOBAL_ILLUMINATION.md) |
 | M10 | Foliage | Planned | [M10](milestones/M10_FOLIAGE.md) |
 | M11 | Water and ice | Planned | [M11](milestones/M11_WATER_ICE.md) |
