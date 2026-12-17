@@ -1,7 +1,7 @@
 import type { Transform } from '../wasm/layout.gen'
 import { describe, expect, it } from 'vitest'
 import { Scene } from './scene'
-import { I } from './store'
+import { I, NONE } from './store'
 
 function rng(seed: number): () => number {
   return () => {
@@ -232,6 +232,13 @@ describe('undo', () => {
     while (s.redo());
     s.update()
     expect(tables(s)).toEqual(after)
+    const kids = new Uint32Array(s.store.count)
+    for (const h of s.query()) {
+      const p = s.store.parent[h & 0xFFFFFF]!
+      if (p !== NONE)
+        kids[p & 0xFFFFFF]!++
+    }
+    expect(s.store.children.subarray(0, s.store.count)).toEqual(kids)
   })
 })
 
