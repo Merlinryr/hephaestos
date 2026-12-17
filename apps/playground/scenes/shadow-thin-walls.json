@@ -1,0 +1,30 @@
+{
+  "golden": { "cases": { "dawn": { "hour": 7 }, "noon": { "hour": 12 }, "sunset": { "hour": 17 } } },
+  "clear": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "passes": [
+    "geometry.cull",
+    "deferred"
+  ],
+  "camera": {
+    "mode": "orbit",
+    "target": [
+      0,
+      1.8,
+      0
+    ],
+    "distance": 13,
+    "yaw": 0.62,
+    "pitch": -0.38,
+    "fovY": 0.76
+  },
+  "lighting": {
+    "hour": 15.5
+  },
+  "showcase": "thin",
+  "entities": []
+}

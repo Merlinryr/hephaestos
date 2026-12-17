@@ -237,7 +237,9 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       })
       const drawLayout = device.createBindGroupLayout({
         label: label('geometry', 'draw'),
-        entries: [0, 1, 2].map(b => storage(b, b === 0
+        entries: Array.from({
+          length: world.motion ? 4 : 3,
+        }, (_, b) => storage(b, b === 0 || b === 3
           ? GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT
           : GPUShaderStage.VERTEX)),
       })
@@ -298,7 +300,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
         groupsAt[BIND_GROUP.draw] = slotLayout
       const pipeline = (far: boolean) => renderPipeline(gpu, {
         label: label('geometry', far ? 'far' : 'prepass'),
-        defines: { BRICK_BEVEL: BEVEL },
+        defines: { BRICK_BEVEL: BEVEL, MOTION: world.motion },
         shader: 'geometry/prepass.wgsl',
         layout: device.createPipelineLayout({
           label: label('geometry', 'prepass'),
@@ -411,7 +413,14 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
             at(p).ids,
             d.counters,
           ])),
-          draw: [0, 1].map(p => bind(d.drawLayout, [world.buffer, at(p).slots, at(p).ids])),
+          draw: [0, 1].map(p => bind(d.drawLayout, [
+            world.buffer,
+            at(p).slots,
+            at(p).ids,
+            ...(world.previous
+              ? [world.previous]
+              : []),
+          ])),
         }
       }
       lists = {
@@ -573,6 +582,7 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
       const d = dev!
       compact(encoder, ctx, 1, d.compact.cull, hzbGroup)
       draw(encoder, ctx, 1)
+      world.finishMotion(encoder)
       // Counters: copied into a free staging buffer, mapped once this frame is submitted (after this task).
       const read = d.staging.find(b => b.state === 'free')
       if (read) {

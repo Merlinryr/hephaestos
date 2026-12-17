@@ -7,10 +7,25 @@ import { InstanceGpuLayout } from '../wasm/layout.gen'
 /** The scene's InstanceGpu table on the GPU, as one storage buffer, and the meshes it draws. The engine restores both and syncs them once per frame. */
 export function createSceneGpu(scene: Scene) {
   let grow: GrowBuffer | undefined
+  let prior: GrowBuffer | undefined
+  let dirty: number[] = []
+  let motion = false
   const meshes = createMeshArena()
   return {
     scene,
     meshes,
+    enableMotion() { motion = true },
+    get motion() { return motion },
+    get previous() { return prior?.buffer },
+    finishMotion(encoder: GPUCommandEncoder) {
+      if (!prior)
+        return
+      const size = InstanceGpuLayout.size
+      for (let k = 0; k < dirty.length; k += 2) {
+        const offset = dirty[k]! * size
+        encoder.copyBufferToBuffer(grow!.buffer, offset, prior.buffer, offset, dirty[k + 1]! * size)
+      }
+    },
     /** Replaced on growth and device loss: passes rebuild bind groups when it changes. */
     get buffer(): GPUBuffer {
       if (!grow)
@@ -18,6 +33,7 @@ export function createSceneGpu(scene: Scene) {
       return grow.buffer
     },
     restore(gpu: Gpu): void {
+      prior = undefined
       meshes.restore(gpu)
       grow = new GrowBuffer(gpu, 'scene/instances', scene.capacity * InstanceGpuLayout.size, GPUBufferUsage.STORAGE)
       // A new buffer: every slot goes up.
@@ -26,7 +42,11 @@ export function createSceneGpu(scene: Scene) {
     sync(gpu: Gpu): void {
       scene.update()
       grow!.reserve(scene.capacity * InstanceGpuLayout.size)
-      scene.upload(gpu.device.queue, grow!.buffer)
+      if (motion) {
+        prior ??= new GrowBuffer(gpu, 'scene/previous', grow!.buffer.size, GPUBufferUsage.STORAGE)
+        prior.reserve(grow!.buffer.size)
+      }
+      dirty = scene.upload(gpu.device.queue, grow!.buffer)
       meshes.sync(gpu)
     },
   }

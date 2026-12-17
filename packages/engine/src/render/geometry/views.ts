@@ -13,6 +13,8 @@ export const MAX_VIEWS = 4
 export interface GeometryViewsDesc {
   name: string
   /** Graph buffer of `count` view-projection matrices (`mat4x4f`, 64 B each), written by an earlier pass (M08's cascade fit). */
+  sunProxy?: boolean
+  mask?: string
   views: string
   count: number
   /** Graph texture this pass declares: `depth32float`, `count` layers of `size`. Reverse-Z like the main view: cleared to 0. */
@@ -25,7 +27,7 @@ export interface GeometryViewsDesc {
  * One dispatch tests every live instance against every view, frustum only (no HZB), at the main camera's LOD, into a slot
  * range per view. Then one depth-only render pass per view into its layer of `depth`, one indirect draw per slot.
  */
-export function createGeometryViews(world: SceneGpu, { name, views, count, depth, size }: GeometryViewsDesc): Pass {
+export function createGeometryViews(world: SceneGpu, { name, views, count, depth, size, mask, sunProxy = false }: GeometryViewsDesc): Pass {
   if (count < 1 || count > MAX_VIEWS)
     throw new Error(`${name}: 1 to ${MAX_VIEWS} views, got ${count}`)
   let dev: {
@@ -35,6 +37,7 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
     counters: GPUBuffer
     compact: Record<'cullViews' | 'scan' | 'scatterViews', GPUComputePipeline>
     compactLayout: GPUBindGroupLayout
+    proxy: GPURenderPipeline
     draw: GPURenderPipeline
     drawLayout: GPUBindGroupLayout
     viewLayout: GPUBindGroupLayout
@@ -88,7 +91,9 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
   return {
     name,
     kind: 'render',
-    reads: [views],
+    reads: mask
+      ? [views, mask]
+      : [views],
     writes: [depth],
     resources: {
       [depth]: {
@@ -107,6 +112,11 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
           storage(1, GPUShaderStage.COMPUTE),
           ...[3, 4, 5, 6, 7].map(b => storage(b, GPUShaderStage.COMPUTE, 'storage')),
           storage(8, GPUShaderStage.COMPUTE),
+          ...(mask
+            ? [
+                { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: {} },
+              ]
+            : []),
         ],
       })
       const layout = device.createPipelineLayout({
@@ -120,7 +130,12 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
       const compact = await Promise.all(entries.map(entryPoint => computePipeline(gpu, {
         label: label(name, entryPoint),
         shader: 'geometry/compact.wgsl',
-        defines: { VIEW: true, MAX_LODS: `${MAX_LODS}u` },
+        defines: {
+          VIEW: true,
+          SUN_PROXY: sunProxy,
+          RECEIVERS: !!mask,
+          MAX_LODS: `${MAX_LODS}u`,
+        },
         layout,
         compute: { entryPoint },
       })))
@@ -152,7 +167,7 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
       at[BIND_GROUP.material] = viewLayout
       if (!gpu.caps.features.has('indirect-first-instance'))
         at[BIND_GROUP.draw] = slotLayout
-      const draw = await renderPipeline(gpu, {
+      const pipeline = (proxy: boolean) => renderPipeline(gpu, {
         label: label(name, 'draw'),
         shader: 'geometry/prepass.wgsl',
         defines: { VIEW: true },
@@ -161,13 +176,20 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
           bindGroupLayouts: at,
         }),
         vertex: {
-          entryPoint: 'vs',
+          entryPoint: proxy ? 'caster' : 'vs',
           buffers: [VERTEX_LAYOUT],
         },
-        primitive: { cullMode: 'back' },
+        primitive: {
+          cullMode: proxy ? 'none' : 'back',
+        },
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: DEPTH_COMPARE },
       })
+      const draw = await pipeline(false)
+      const proxy = sunProxy
+        ? await pipeline(true)
+        : draw
       dev = {
+        proxy,
         gpu,
         rank: new GrowBuffer(gpu, label(name, 'rank'), count * world.scene.capacity * 4, GPUBufferUsage.STORAGE),
         ids: new GrowBuffer(gpu, label(name, 'ids'), count * world.scene.capacity * 4, GPUBufferUsage.STORAGE),
@@ -201,6 +223,11 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
         d.ids.buffer,
         s.slots,
         viewsBuffer,
+        ...(mask
+          ? [
+              ctx.buffer(mask),
+            ]
+          : []),
       ]
       if (!groups || key.some((b, i) => b !== groups!.key[i])) {
         const whole = (b: GPUBuffer) => ({ buffer: b })
@@ -243,6 +270,14 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
                 8,
                 { buffer: viewsBuffer, size: count * 64 },
               ],
+              ...(mask
+                ? [
+                    [
+                      9,
+                      whole(ctx.buffer(mask)),
+                    ],
+                  ]
+                : []),
             ].map(([binding, resource]) => ({ binding: binding as number, resource: resource as GPUBufferBinding })),
           }),
           draw: device.createBindGroup({
@@ -319,6 +354,9 @@ export function createGeometryViews(world: SceneGpu, { name, views, count, depth
           world.meshes.meshes.forEach((m, mesh) => m.lods.forEach((_, lod) => {
             if (!mesh)
               return
+            b.setPipeline(sunProxy && m.analyticBox && lod > 0
+              ? d.proxy
+              : d.draw)
             const slot = v * s.n + mesh * MAX_LODS + lod
             if (s.index)
               b.setBindGroup(BIND_GROUP.draw, s.index.group, [slot * a])

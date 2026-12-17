@@ -1,6 +1,6 @@
-import type { Camera, EntityJson, FrameUniforms, Pass, WallDesc } from '@heph/engine'
+import type { Camera, EntityJson, FrameUniforms, Lighting, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { brickMeshes, cameraUniforms, chamferedBrick, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import { brickMeshes, cameraUniforms, chamferedBrick, createDeferred, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -9,6 +9,8 @@ interface SceneFile {
   passes?: (keyof typeof PASSES)[]
   camera?: Partial<Camera>
   sun?: Sun
+  lighting?: Lighting
+  showcase?: 'cottage' | 'materials' | 'thin'
   seed?: number
   entities?: EntityJson[]
   glb?: { asset: string, materials: Record<string, string | number> }
@@ -21,6 +23,23 @@ const params = new URLSearchParams(location.search)
 const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { import: 'default' })
 const name = params.get('scene') ?? 'clear'
 const file = await scenes[`../scenes/${name}.json`]?.()
+const lighting: Lighting = { ...file?.lighting }
+if (params.has('hour'))
+  lighting.hour = Number(params.get('hour'))
+if (params.has('shadow'))
+  lighting.shadows = params.get('shadow') !== '0'
+if (params.has('contact'))
+  lighting.contact = params.get('contact') !== '0'
+if (params.has('mask'))
+  lighting.receiverMask = params.get('mask') !== '0'
+if (params.has('taa'))
+  lighting.taa = params.get('taa') !== '0'
+if (params.get('tier') === 'high')
+  lighting.cascades = 4
+if (params.get('tier') === 'low') {
+  lighting.cascades = 2
+  lighting.resolution = 512
+}
 const world = createSceneGpu(new Scene())
 let toolkit: ReturnType<typeof createDebugToolkit> | undefined
 // The engine's camera once it exists (test passes read it while recording).
@@ -48,6 +67,7 @@ const PASSES = {
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'debug.solids': () => createDebugSolids(world, file?.sun),
   'geometry.cull': () => createGeometryCulling(world),
+  'deferred': () => createDeferred(world, lighting),
   'debug.deferred': () => createGbufferView('lit', file?.sun),
   // Tests (M06 R13): two extra views, the camera and the camera turned around, culled and drawn at render size.
   'geometry.views-test': (): Pass[] => [
@@ -117,6 +137,12 @@ if (!file) {
 }
 else {
   addPrimitives(world.meshes)
+  if (file.showcase) {
+    const { showcase } = await import('./showcase')
+    const result = showcase(world, file.showcase)
+    file.entities = result.entities
+    file.procgen = result.walls.map(args => ({ job: 'bricks', args }))
+  }
   if (file.brick) {
     const lod = params.get('brickLod')
     const threshold = lod === '0'
@@ -161,6 +187,11 @@ else {
       ? 'min'
       : 'full',
     ...(isTier(tier) && { tier }),
+    ...(params.has('scale')
+      ? {
+          renderScale: Math.min(1, Math.max(0.25, Number(params.get('scale')) || 1)),
+        }
+      : {}),
     clear: file.clear,
     camera: resolveCamera({
       ...defaultCamera(),
@@ -176,9 +207,18 @@ else {
   if (import.meta.env.DEV) {
     const agent = await import('@heph/engine/agent')
     agent.installAgentApi(engine)
+    agent.registerAgentApi('hour', (hour: number) => {
+      lighting.hour = hour
+    })
+    agent.registerAgentApi('taa', (on: boolean) => {
+      lighting.taa = on
+    })
     agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
-    if (debug)
-      (await import('./components/organisms/debug-overlay')).debugOverlay(debug)
+    if (debug) {
+      (await import('./components/organisms/debug-overlay')).debugOverlay(debug, list.includes('deferred')
+        ? lighting
+        : undefined)
+    }
   }
 }

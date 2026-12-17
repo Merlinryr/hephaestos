@@ -19,6 +19,21 @@ const scenes = readdirSync(scenesDir)
     name: f.slice(0, -5),
     ...JSON.parse(readFileSync(new URL(f, scenesDir), 'utf8')),
   }))
+  .flatMap(s => s.golden?.daylight
+    ? [
+        s,
+        {
+          name: `${s.name}-lit`,
+          source: s.name,
+          golden: {
+            cases: {
+              morning: { hour: 8 },
+              noon: { hour: 12 },
+            },
+          },
+        },
+      ]
+    : [s])
   .filter(s => s.golden && (!only.length || only.includes(s.name)))
   .flatMap(s => s.golden.compareBrickLods
     ? [
@@ -76,7 +91,14 @@ let page
 for (const s of scenes) {
   // One live page at a time: earlier pages would keep rendering on SwiftShader's CPU and starve this one.
   await page?.close()
-  page = await b.open({ scene: s.name, caps, brickLod: s.brickLod ?? '' })
+  page = await b.open({
+    scene: s.source ?? s.name,
+    ...(s.source
+      ? { passes: 'geometry.cull,deferred', hour: 17 }
+      : {}),
+    caps,
+    brickLod: s.brickLod ?? '',
+  })
   const { status } = await page.evaluate(() => __heph.state())
   if (status !== 'running') {
     console.error(`✗ ${s.name}: engine ${status}\n  ${(await page.evaluate(() => __heph.log())).join('\n  ')}`)
@@ -103,13 +125,16 @@ for (const s of scenes) {
   for (const [id, c] of cases) {
     if (s.golden.cases) {
       // select: an entity index; its gizmo shows (translate, world).
-      await page.evaluate(async ({ view, cam, select }) => {
+      await page.evaluate(async ({ view, cam, select, hour }) => {
+        if (hour !== undefined)
+          __heph.hour(hour)
         await __heph.view(view)
         __heph.camera.set(cam)
         __heph.select(select === undefined
           ? undefined
           : __heph.scene.query()[select])
       }, {
+        hour: c.hour,
         view: c.view ?? 'lit',
         cam: {
           ...camera,

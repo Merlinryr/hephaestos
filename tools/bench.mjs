@@ -1,4 +1,4 @@
-// pnpm bench [scene | all] [--profile=dev] [--runs=3] [--warmup=120] [--frames=300] [--tier=high] [--moving] [--geometry] [--gate]
+// pnpm bench [scene | all] [--profile=dev] [--runs=3] [--warmup=120] [--frames=300] [--tier=high] [--moving] [--geometry] [--deferred] [--gate]
 // Real adapter, 1080p. Per scene: cold start, then isolated runs (serialized frames, scale 1) in alternating scene order, raw CPU and
 // per-pass GPU samples, tracked GPU memory. --moving adds a throughput run with the loop, clock and DRS live.
 // Writes bench/reports/<device>/<commit>[-dirty]/<scene>.json. --gate exits 1 unless every scene passes (tools/gate.mjs).
@@ -25,6 +25,7 @@ const scenes = arg === 'all'
   : [arg]
 const [runs, warmup, frames] = [+opt('runs', 3), +opt('warmup', 120), +opt('frames', 300)]
 // Pinned: the startup tier benchmark picks differently under load (ACCEPTANCE isolation).
+const deferred = args.includes('--deferred')
 const tier = opt('tier', 'high')
 const name = opt('profile', 'dev')
 const profiles = JSON.parse(readFileSync(new URL('../bench/profiles.json', import.meta.url), 'utf8'))
@@ -188,6 +189,7 @@ const b = await launch(flags)
 function query(scene) {
   return {
     scene,
+    ...(deferred && { passes: 'geometry.cull,deferred' }),
     ...(tier && { tier }),
   }
 }
@@ -300,7 +302,7 @@ for (const [scene, rep] of Object.entries(reports)) {
   report.gate = gate(report, profiles)
   const dir = new URL(`../bench/reports/${device.id}/${build.commit}${build.dirty ? '-dirty' : ''}/`, import.meta.url)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(new URL(`${scene}.json`, dir), `${JSON.stringify(report)}\n`)
+  writeFileSync(new URL(`${scene}${deferred ? '-deferred' : ''}.json`, dir), `${JSON.stringify(report)}\n`)
 
   const f = ms => ms == null
     ? 'n/a'

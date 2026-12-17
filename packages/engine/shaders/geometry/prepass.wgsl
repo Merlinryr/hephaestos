@@ -22,6 +22,15 @@ struct Slot {
 // R13: depth only, from one of the extra views (its index per render pass, as a dynamic offset).
 @group(2) @binding(0) var<storage, read> views: array<mat4x4f>;
 @group(2) @binding(1) var<uniform> view: u32;
+
+// Mirror the three proxy faces toward the orthographic light rather than the eye.
+@vertex fn caster(@location(0) pos:vec3f,@builtin(instance_index) i:u32)->@builtin(position) vec4f{
+  let vp=views[view];
+  let light=vec3f(vp[0].z,vp[1].z,vp[2].z);
+  let model=instances[instanceId(i)].model;
+  let cornerPos=select(-pos,pos,(model*light).xyz>=vec3f(0));
+  return vp*vec4f(vec4f(cornerPos,1)*model,1);
+}
 #endif
 
 struct Varyings {
@@ -30,6 +39,7 @@ struct Varyings {
   @location(1) @interpolate(flat) material: u32,
   @location(2) clip: vec4f,
   @location(3) prev: vec4f,
+  @location(4) ao:f32,
 }
 
 struct GBuffer {
@@ -46,7 +56,24 @@ fn instanceId(i: u32) -> u32 {
 #endif
 }
 
-@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec2f, @builtin(instance_index) i: u32) -> Varyings {
+#if MOTION
+@group(1) @binding(3) var<storage,read> previous:array<InstanceGpu>;
+#endif
+fn previousClip(id:u32,local:vec3f,world:vec4f)->vec4f{
+#if MOTION
+  let old=previous[id];
+  let now=instances[id];
+  if old.id!=now.id || old.mesh!=now.mesh || old.material!=now.material {return vec4f(0,0,0,-1);}
+  return frame.prevViewProj*vec4f(vec4f(local,1)*old.model,1);
+#else
+  return frame.prevViewProj*world;
+#endif
+}
+fn raster(c: vec4f) -> vec4f {
+  return c + vec4f(frame.jitter * vec2f(2,-2) / frame.renderSize * c.w,0,0);
+}
+
+@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec2f, @location(2) uv:vec2f, @builtin(instance_index) i: u32) -> Varyings {
   let inst = instances[instanceId(i)];
   let world = vec4f(vec4f(pos, 1.0) * inst.model, 1.0);
 #if VIEW
@@ -54,8 +81,7 @@ fn instanceId(i: u32) -> u32 {
 #else
   let clip = frame.viewProj * world;
 #endif
-  // shortcut: instances have no previous model, so velocity is camera motion only; moving instances need one (M07 R5).
-  return Varyings(clip, vec4f(octDecode(normal), 0.0) * inst.model, inst.material, clip, frame.prevViewProj * world);
+  return Varyings(raster(clip), vec4f(octDecode(normal), 0.0) * inst.model, inst.material, clip, previousClip(instanceId(i),pos,world),uv.y);
 }
 
 @fragment fn fs(in: Varyings) -> GBuffer {
@@ -64,11 +90,12 @@ fn instanceId(i: u32) -> u32 {
 
 fn surface(in: Varyings) -> GBuffer {
   let n = octEncode(normalize(in.normal)) * 0.5 + 0.5;
-  // shortcut: `material` is the packed debug colour, roughness 0.5 and material id 0 until M07 R2's material table.
+  let code = in.material >> 24u;
+  let id = select(0u, code & 15u, code < 32u);
   let albedo = srgbDecode(unpack4x8unorm(in.material).rgb);
   // Screen uv (y down) moved since last frame.
-  let velocity = (in.clip.xy / in.clip.w - in.prev.xy / in.prev.w) * vec2f(0.5, -0.5);
-  return GBuffer(vec4f(albedo, 1.0), vec4u(vec2u(round(n * 65535.0)), 32768u, 0u), velocity);
+  let velocity = (in.clip.xy / in.clip.w - in.prev.xy / max(in.prev.w,0.00001)) * vec2f(0.5, -0.5);
+  return GBuffer(vec4f(albedo, select(1.0,in.ao,code>=16u && code<32u)), vec4u(vec2u(round(n * 65535.0)), u32(round(select(0.5,0.18+0.1*f32(id%8u),id!=0u)*65535.0)), id), select(vec2f(2),velocity,in.prev.w>0));
 }
 
 #if VIEW
@@ -91,7 +118,7 @@ struct Proxy {
   // Procedural bricks are rigid with a uniform scale.
   let eye = (m * delta).xyz / dot(m[0].xyz, m[0].xyz);
   let local = select(-p, p, eye >= vec3f(0.0));
-  return Proxy(frame.viewProj * vec4f(vec4f(local, 1.0) * m, 1.0), local, eye, abs(p), id);
+  return Proxy(raster(frame.viewProj * vec4f(vec4f(local, 1.0) * m, 1.0)), local, eye, abs(p), id);
 }
 
 struct BoxHit {
@@ -132,7 +159,7 @@ struct BoxHit {
   let inst = instances[in.id];
   let world = vec4f(vec4f(in.local + enter * dir, 1.0) * inst.model, 1.0);
   let clip = frame.viewProj * world;
-  let g = surface(Varyings(clip, vec4f(normal, 0.0) * inst.model, inst.material, clip, frame.prevViewProj * world));
+  let g = surface(Varyings(clip, vec4f(normal, 0.0) * inst.model, inst.material, clip, previousClip(in.id,in.local+enter*dir,world),1));
   return BoxHit(g.albedo, g.normal, g.velocity, clip.z / clip.w);
 }
 #endif

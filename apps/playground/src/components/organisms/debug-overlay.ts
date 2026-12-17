@@ -1,3 +1,4 @@
+import type { Lighting } from '@heph/engine'
 import type { GizmoMode, GizmoSpace, Stats } from '@heph/engine/debug'
 import { stat } from '../atoms/stat'
 import { passRow } from '../molecules/pass-row'
@@ -17,7 +18,7 @@ interface OverlayApi {
 const mib = (b: number): string => `${(b / 2 ** 20).toFixed(1)} MiB`
 
 /** R10: frame stats, per-pass GPU bars against budget, pass toggles and the view picker. ` or the stats button toggles them. Gizmo pickers stay visible for touch. */
-export function debugOverlay(api: OverlayApi): void {
+export function debugOverlay(api: OverlayApi, lighting?: Lighting): void {
   const el = document.createElement('aside')
   el.className = 'overlay'
   const body = document.createElement('div')
@@ -32,6 +33,31 @@ export function debugOverlay(api: OverlayApi): void {
   const bar = document.createElement('div')
   bar.className = 'tools'
   bar.append(toggle, ...tools.map(t => t.el))
+  if (lighting) {
+    for (const key of ['hour', 'normalBias', 'slopeBias'] as const) {
+      const label = document.createElement('label')
+      label.textContent = `${key} `
+      const input = document.createElement('input')
+      const fallback = { hour: 15, normalBias: 0.45, slopeBias: 0.75 }
+      Object.assign(input, {
+        type: 'range',
+        min: 0,
+        max: key === 'hour'
+          ? 24
+          : 3,
+        step: 0.01,
+        value: lighting[key] ?? fallback[key],
+      })
+      const value = document.createElement('output')
+      value.value = input.value
+      input.oninput = () => {
+        lighting[key] = input.valueAsNumber
+        value.value = input.value
+      }
+      label.append(input, value)
+      body.append(label, document.createElement('br'))
+    }
+  }
   const head = [
     'fps',
     'frame / cpu / gpu ms',

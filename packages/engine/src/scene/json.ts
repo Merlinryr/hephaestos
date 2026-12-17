@@ -19,6 +19,13 @@ export function packColor(m: number | string = 0): number {
   return ((v >>> 16 & 0xFF) | (v & 0xFF00) | (v & 0xFF) << 16 | 0xFF << 24) >>> 0
 }
 
+/** RGB tint, four-bit material slot and optional UV.y baked occlusion. */
+export function surfaceColor(color: string, id: number, vertexAO = false): number {
+  if (!Number.isInteger(id) || id < 0 || id >= 16)
+    throw new RangeError('Material id must be 0..15')
+  return (packColor(color) & 0xFFFFFF) | ((id + (vertexAO ? 16 : 0)) << 24)
+}
+
 /** Spawns the entities as one undo step. Returns their handles, in order. */
 export function loadEntities(scene: Scene, entities: EntityJson[], meshes: Record<string, number> = {}): Handle[] {
   return scene.group(() => {

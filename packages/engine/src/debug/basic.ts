@@ -16,7 +16,7 @@ export function createBasicDraw(): Pass {
     format: HDR_FORMAT,
     clear: [0.02, 0.02, 0.03, 1],
     resources: {
-      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
     },
   })
 }

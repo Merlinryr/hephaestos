@@ -39,7 +39,7 @@ export function createGbufferView(fragment: 'lit' | 'normals', sun: Sun = DEFAUL
     target: 'hdr',
     format: HDR_FORMAT,
     resources: {
-      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
+      hdr: { format: HDR_FORMAT, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING },
     },
     defines: { SUN: `vec4f(${x}, ${y}, ${z}, ${intensity})` },
   })
@@ -48,6 +48,45 @@ export function createGbufferView(fragment: 'lit' | 'normals', sun: Sun = DEFAUL
 /** R9: each view mode is the passes that overwrite `hdr`. 'lit' adds none and keeps the display pass; the others are shown by `present`. */
 export const VIEW_MODES: Record<string, (world: SceneGpu, content: Pass[]) => Pass[]> = {
   'lit': () => [],
+  ...Object.fromEntries([
+    'albedo',
+    'material',
+    'velocity',
+    'roughness',
+    'shadow',
+    'cascades',
+  ].map(mode => [
+    mode,
+    (_: SceneGpu, content: Pass[]) => {
+      const sun = mode === 'shadow' || mode === 'cascades'
+      const source = sun
+        ? 'sun.visibility'
+        : mode === 'velocity'
+          ? 'gbuffer.velocity'
+          : mode === 'albedo'
+            ? 'gbuffer.albedo'
+            : 'gbuffer.normal'
+      if (!content.some(p => p.writes.includes(source)))
+        return []
+      return [
+        createSamplePass({
+          name: `view.${mode}`,
+          shader: 'debug/inspect.wgsl',
+          vertex: 'fullscreen',
+          fragment: mode,
+          sources: [source],
+          sampleTypes: {
+            [source]: source === 'gbuffer.normal'
+              ? 'uint'
+              : 'float',
+          },
+          target: 'hdr',
+          format: HDR_FORMAT,
+          defines: { INTEGER: source === 'gbuffer.normal' },
+        }),
+      ]
+    },
+  ])),
   // From the G-buffer when the frame writes one (M06 R12), else from depth.
   'normals': (_, content) => [
     content.some(p => p.writes.includes('gbuffer.normal'))
