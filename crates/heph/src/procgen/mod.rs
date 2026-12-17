@@ -142,6 +142,22 @@ mod tests {
     }
 
     #[test]
+    fn cottage_front_wall_keeps_door_and_windows_clear() {
+        // apps/playground/src/showcase.ts: 4.5 m × 2.75 m front, two windows and a door that reaches the ground.
+        let win = |start, end| Opening { start, end, bottom: 1.0, top: 2.0 };
+        let door = Opening { start: 1.75, end: 2.75, bottom: 0.0, top: 2.25 };
+        let o = [win(0.5, 1.5), door, win(3.0, 4.0)];
+        let b = wall(&WallIn { height: 2.75, ..input(2, 3) }, &[pt(-2.25, 2.0), pt(2.25, 2.0)], &o).unwrap();
+        let along = |b: &Brick| b.pos[0] + 2.25;
+        assert!(b.iter().all(|b| o.iter().all(|o| !(along(b) > o.start && along(b) < o.end && b.pos[1] > o.bottom && b.pos[1] < o.top))));
+        let over_door = |b: &&Brick| along(b) > door.start && along(b) < door.end;
+        // Lintel courses above the door, sill courses under each window, none in the doorway.
+        assert_eq!(b.iter().filter(over_door).map(|b| b.pos[1]).fold(f32::MAX, f32::min), 2.25 + 0.0625);
+        assert!(b.iter().any(|b| along(b) > 0.5 && along(b) < 1.5 && b.pos[1] < 1.0));
+        assert_eq!(b.iter().map(|b| b.pos[1]).fold(0.0, f32::max), 21.5 * BRICK[1]);
+    }
+
+    #[test]
     fn polyline_bricks_stay_on_their_segment() {
         let pts = [pt(0.0, 0.0), pt(3.0, 0.0), pt(3.0, 4.0)];
         let b = wall(&input(3, 0), &pts, &[]).unwrap();
