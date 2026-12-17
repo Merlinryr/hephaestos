@@ -10,7 +10,8 @@ export interface DayKey { hour: number, sun: Vec3, sky: Vec3, power: number }
 /** roughness overrides the G-buffer's per-pixel value when > 0. */
 export interface Surface { tint?: Vec3, roughness?: number, metalness?: number, emission?: number, grain?: number }
 export interface Lighting { materials?: Surface[], normalBias?: number, slopeBias?: number, ao?: boolean, gi?: boolean, lightingHistory?: boolean, opaqueCopy?: boolean, hour?: number, timeline?: DayKey[], shadows?: boolean, taa?: boolean, exposure?: number, contact?: boolean, receiverMask?: boolean, cascades?: 2 | 3 | 4, resolution?: number }
-const day: DayKey[] = [
+/** The default sun and sky over a day; `Lighting.timeline` replaces it. */
+export const DAY: DayKey[] = [
   {
     hour: 0,
     sun: [0.5, 0.6, 1],
@@ -54,7 +55,7 @@ const day: DayKey[] = [
     power: 0,
   },
 ]
-export function sunlight(hour: number, keys = day) {
+export function sunlight(hour: number, keys = DAY) {
   const h = ((hour % 24) + 24) % 24
   const i = keys.findIndex(k => k.hour > h)
   if (i < 1)
@@ -98,22 +99,25 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
   if ((opts.materials?.length ?? 0) > 16)
     throw new RangeError('At most 16 surface materials')
   const data = new Float32Array(12 + 16 * 8 + 4)
-  for (let i = 0; i < 16; i++) {
-    const mat = opts.materials?.[i]
-    data.set([
-      ...(mat?.tint ?? [1, 1, 1]),
-      mat?.grain ?? 0,
-    ], 12 + i * 8)
-    data.set([
-      mat?.metalness ?? (i >= 8
-        ? 0.65
-        : 0),
-      mat?.emission ?? (i === 15
-        ? 2
-        : 0),
-      mat?.roughness ?? 0,
-      0,
-    ], 16 + i * 8)
+  // Per frame, so debug edits to materials show live.
+  const fill = (): void => {
+    for (let i = 0; i < 16; i++) {
+      const mat = opts.materials?.[i]
+      data.set([
+        ...(mat?.tint ?? [1, 1, 1]),
+        mat?.grain ?? 0,
+      ], 12 + i * 8)
+      data.set([
+        mat?.metalness ?? (i >= 8
+          ? 0.65
+          : 0),
+        mat?.emission ?? (i === 15
+          ? 2
+          : 0),
+        mat?.roughness ?? 0,
+        0,
+      ], 16 + i * 8)
+    }
   }
   return [
     {
@@ -125,6 +129,7 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
         environment: { size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST },
       },
       record(_, ctx) {
+        fill()
         data.set(sunlight(opts.hour ?? 15, opts.timeline))
         data[7] = opts.normalBias ?? 0.45
         data[11] = opts.slopeBias ?? 0.75

@@ -7,18 +7,8 @@
     <title>Hephaestos</title>
     <style>
       html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
-      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      body > canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
       .notice { position: fixed; inset: 40% 1rem auto; margin: 0; text-align: center; }
-      .overlay { position: fixed; top: 0.5rem; left: 0.5rem; width: 22rem; max-height: calc(100vh - 1rem); overflow: auto; padding: 0.5rem; background: #000c; font: 12px/1.6 ui-monospace, monospace; border-radius: 4px; }
-      .overlay .stat { display: flex; justify-content: space-between; gap: 1rem; }
-      .overlay .tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-      /* 16px: iOS zooms the page when focusing smaller form controls. */
-      .overlay select, .overlay button { font-size: 16px; }
-      .overlay .stat.over b, .overlay .over { color: #ff5a4a; }
-      .overlay .pass { display: grid; grid-template-columns: auto 1fr 4rem 5rem; gap: 0.4rem; align-items: center; }
-      .overlay .bar { height: 6px; background: #333; }
-      .overlay .bar > span { display: block; height: 100%; background: #4ac07a; }
-      .overlay .bar.over > span { background: #ff5a4a; }
     </style>
   </head>
   <body>

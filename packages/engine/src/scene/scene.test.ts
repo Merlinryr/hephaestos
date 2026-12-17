@@ -95,6 +95,16 @@ describe('handles', () => {
     expect(() => s.get(a)).toThrow(/stale/)
   })
 
+  it('sets a material as one undo step', () => {
+    const scene = new Scene()
+    const h = scene.spawn({ material: 7 })
+    scene.setMaterial(h, 0x0F_11_22_33)
+    expect(scene.get(h)!.material).toBe(0x0F_11_22_33)
+    scene.undo()
+    expect(scene.get(h)!.material).toBe(7)
+    scene.redo()
+    expect(scene.get(h)!.material).toBe(0x0F_11_22_33)
+  })
   it('despawns children with their parent and grows past capacity', () => {
     const s = new Scene({ capacity: 2 })
     const root = s.spawn({ flags: 2 })

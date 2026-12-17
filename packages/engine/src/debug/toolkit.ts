@@ -148,12 +148,13 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
         ...json,
       })),
     })
+    const save = (): SceneSnapshot => ({
+      camera: structuredClone(engine.camera),
+      entities: saveEntities(scene, world.meshes.names),
+    })
     registerAgentApi('scene', {
       load,
-      save: (): SceneSnapshot => ({
-        camera: structuredClone(engine.camera),
-        entities: saveEntities(scene, world.meshes.names),
-      }),
+      save,
       undo: () => scene.undo(),
       redo: () => scene.redo(),
       query: (mask = 0) => scene.query(mask),
@@ -170,21 +171,23 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       ? h
       : NONE
     registerAgentApi('select', select)
-    registerAgentApi('wireframe', async (on?: boolean) => {
+    const wireframe = async (on?: boolean): Promise<boolean> => {
       if (on !== undefined && on !== wireOverlay) {
         wireOverlay = on
         await engine.use(frame())
       }
       return wireOverlay
-    })
+    }
+    registerAgentApi('wireframe', wireframe)
     // M06 R9: the bounds of instances the culling rejected, as GPU debug lines.
-    registerAgentApi('bounds', async (on?: boolean) => {
+    const showBounds = async (on?: boolean): Promise<boolean> => {
       if (on !== undefined && on !== boundsOverlay) {
         boundsOverlay = on
         await engine.use(frame())
       }
       return boundsOverlay
-    })
+    }
+    registerAgentApi('bounds', showBounds)
     const { line, box, sphere, axes, text3d, frustum } = draw
     registerAgentApi('draw', {
       line,
@@ -240,13 +243,17 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       if (press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) <= 4)
         select(await pickAt(e.offsetX, e.offsetY))
     })
+    const focus = (h = selection): void => {
+      if (!scene.valid(h))
+        return
+      const w = scene.get(h)!.world
+      controls.focus([w[3]!, w[7]!, w[11]!], Math.max(2, Math.hypot(w[0]!, w[4]!, w[8]!) * 4))
+    }
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape')
         select(NONE)
-      if (e.code !== 'KeyF' || !scene.valid(selection))
-        return
-      const w = scene.get(selection)!.world
-      controls.focus([w[3]!, w[7]!, w[11]!], Math.max(2, Math.hypot(w[0]!, w[4]!, w[8]!) * 4))
+      if (e.code === 'KeyF')
+        focus()
     })
 
     const stats = createStats(engine, world)
@@ -263,8 +270,23 @@ export function createDebugToolkit(world: SceneGpu, base: Pass[]) {
       passes: () => engine.graph.passes.map(p => p.name),
       disabled: () => engine.graph.dump().disabled,
       toggle: (name: string) => engine.graph.toggle(name),
+      engine,
+      world,
+      select,
+      selected: () => scene.valid(selection)
+        ? selection
+        : NONE,
+      focus,
+      grab,
+      wireframe,
+      bounds: showBounds,
+      load,
+      save,
+      controls,
     }
   }
 
   return { frame, attach, draw }
 }
+
+export type DebugApi = ReturnType<ReturnType<typeof createDebugToolkit>['attach']>

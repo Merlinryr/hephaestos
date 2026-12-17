@@ -215,10 +215,17 @@ else {
     })
     agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
-    if (debug) {
-      (await import('./components/organisms/debug-overlay')).debugOverlay(debug, list.includes('deferred')
+    const { createStats } = await import('@heph/engine/debug')
+    ;(await import('./components/organisms/hud')).hud({
+      engine,
+      world,
+      debug,
+      lighting: list.includes('deferred')
         ? lighting
-        : undefined)
-    }
+        : undefined,
+      scenes,
+      scene: name,
+      stats: debug?.stats ?? createStats(engine, world),
+    })
   }
 }

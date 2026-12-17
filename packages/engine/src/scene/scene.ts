@@ -135,6 +135,18 @@ export class Scene {
     })
   }
 
+  /** The packed material word: colour and surface id (`surfaceColor`). */
+  setMaterial(handle: number, material: number): void {
+    const i = this.index(handle)
+    if (i < 0)
+      return
+    this.next()
+    this.edit(i, () => {
+      this.store.worldU[i * I + MATERIAL] = material
+      this.store.markStale(i)
+    })
+  }
+
   get(handle: number): Instance | undefined {
     const i = this.index(handle)
     if (i < 0)

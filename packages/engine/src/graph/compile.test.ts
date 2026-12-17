@@ -264,9 +264,13 @@ describe('graph compile', () => {
       [`r${i}`]: tex(),
     }))
     compile(chain)
-    const t0 = performance.now()
-    for (let i = 0; i < 50; i++)
-      compile(chain)
-    expect((performance.now() - t0) / 50).toBeLessThan(1)
+    // Best of 5 batches: parallel test workers preempt single batches; a real regression is slow in every batch.
+    const batches = Array.from({ length: 5 }, () => {
+      const t0 = performance.now()
+      for (let i = 0; i < 10; i++)
+        compile(chain)
+      return (performance.now() - t0) / 10
+    })
+    expect(Math.min(...batches)).toBeLessThan(1)
   })
 })

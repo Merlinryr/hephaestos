@@ -152,6 +152,8 @@ export function createCameraControls(engine: Engine, grab: (e: PointerEvent) => 
       ? b
       : a + (b - a) * k
     c.mode = goal.mode
+    c.fovY = goal.fovY
+    c.near = goal.near
     c.yaw = ease(c.yaw, goal.yaw)
     c.pitch = ease(c.pitch, goal.pitch)
     c.distance = ease(c.distance, goal.distance)
@@ -172,6 +174,11 @@ export function createCameraControls(engine: Engine, grab: (e: PointerEvent) => 
           : goal.mode,
       })
     },
+    /** Eases the camera towards these fields (debug HUD: view axes, mode, lens). */
+    aim(p: Partial<Camera>): void {
+      Object.assign(goal, p)
+    },
+    goal: () => goal,
     dispose(): void {
       cancelAnimationFrame(raf)
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn as EventListener)
