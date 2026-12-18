@@ -1,6 +1,7 @@
 import type { Camera, EntityJson, FrameUniforms, Lighting, Pass, WallDesc } from '@heph/engine'
 import type { Sun } from '@heph/engine/debug'
-import { brickMeshes, cameraUniforms, chamferedBrick, createDeferred, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import { brickMeshes, cameraUniforms, chamferedBrick, createDeferred, createEngine, createGeometryCulling, createGeometryViews, createJobs, createSceneGpu, defaultCamera, HDR_FORMAT, isTier, loadEntities, packColor, parseGlb, readCulling, registerShaders, resolveCamera, Scene, spawnBricks, wallInput } from '@heph/engine'
+import grade from '../../../packages/engine/shaders/post/grade.wgsl?raw'
 import { notice } from './components/atoms/notice'
 
 /** apps/playground/scenes/<name>.json: the frame (passes), the camera, the sun and the entities. */
@@ -64,15 +65,19 @@ const PASSES = {
     target: 'hdr',
     format: HDR_FORMAT,
   }),
-  'post.grade': () => createSamplePass({
-    name: 'post.grade',
-    shader: 'post/grade.wgsl',
-    vertex: 'fullscreen',
-    fragment: 'grade',
-    sources: ['hdr'],
-    target: 'hdr',
-    format: HDR_FORMAT,
-  }),
+  // post/ shaders are registered by createDeferred only; this pass runs without it.
+  'post.grade': () => {
+    registerShaders({ '../../shaders/post/grade.wgsl': grade })
+    return createSamplePass({
+      name: 'post.grade',
+      shader: 'post/grade.wgsl',
+      vertex: 'fullscreen',
+      fragment: 'grade',
+      sources: ['hdr'],
+      target: 'hdr',
+      format: HDR_FORMAT,
+    })
+  },
   'debug.load': () => createLoad(+(params.get('load') ?? 330)),
   'debug.solids': () => createDebugSolids(world, file?.sun),
   'geometry.cull': () => createGeometryCulling(world),
