@@ -14,7 +14,6 @@ export const SLOT_BYTES = 8
 export const WORKGROUP = 64
 /** A tile of 16 × 16 halves 4 times. */
 const MAX_LEVELS = 5
-const TARGET = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
 const GBUFFER_NAMES = Object.keys(GBUFFER).map(k => `gbuffer.${k}`)
 
 export function storage(binding: number, visibility: GPUShaderStageFlags, type: GPUBufferBindingType = 'read-only-storage'): GPUBindGroupLayoutEntry {
@@ -213,6 +212,8 @@ export function createGeometryCulling(world: SceneGpu): Pass[] {
     pass.end()
   }
 
+  // Inside the factory: GPU* globals do not exist on the server (M24 SSR import).
+  const TARGET = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
   const prepass: Pass = {
     name: 'geometry.prepass',
     kind: 'render',

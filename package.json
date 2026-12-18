@@ -13,6 +13,7 @@
     "test:debug": "node tests/gpu/debug-toolkit.mjs",
     "test:lighting": "node tests/gpu/lighting.mjs",
     "test:geo": "node tests/gpu/geometry.mjs",
+    "test:web": "node tests/gpu/web.mjs",
     "bench": "node tools/bench.mjs",
     "bench:drs": "node tools/drs.mjs",
     "caps": "node tools/caps.mjs",

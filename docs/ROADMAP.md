@@ -49,7 +49,7 @@ Each record owns its state, requirements (R), verification (V), owner validation
 | M21 | GPU particles and spatial hashing | Planned | [M21](milestones/M21_GPU_PARTICLES.md) |
 | M22 | Fluid simulation | Planned | [M22](milestones/M22_FLUID_SIMULATION.md) |
 | M23 | Physics and constraints | Planned | [M23](milestones/M23_PHYSICS.md) |
-| M24 | Web integration and lifecycle | Planned | [M24](milestones/M24_WEB_INTEGRATION.md) |
+| M24 | Web integration and lifecycle | In progress | [M24](milestones/M24_WEB_INTEGRATION.md) |
 | M25 | Asset streaming and residency | Planned | [M25](milestones/M25_ASSET_RESIDENCY.md) |
 
 ## Execution order

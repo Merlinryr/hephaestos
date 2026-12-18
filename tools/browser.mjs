@@ -3,8 +3,8 @@ import { chromium } from 'playwright'
 import { serve } from './serve.mjs'
 
 // `unsafe` adds --enable-unsafe-webgpu (SwiftShader runs); `pnpm caps` turns it off to probe what users get.
-export async function launch(flags = [], { unsafe = true } = {}) {
-  const server = await serve(0)
+export async function launch(flags = [], { unsafe = true, isolated = true } = {}) {
+  const server = await serve(0, { isolated })
   const base = server.resolvedUrls.local[0]
   const browser = await chromium.launch({
     channel: 'chromium',
@@ -18,6 +18,8 @@ export async function launch(flags = [], { unsafe = true } = {}) {
   const errors = []
   return {
     errors,
+    base,
+    browser,
     async open(query, viewport = { width: 256, height: 256 }, init) {
       const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
       if (init)

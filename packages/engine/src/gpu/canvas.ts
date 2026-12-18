@@ -1,18 +1,13 @@
-/** Latest canvas size in device pixels. Safari has no device-pixel-content-box: falls back to CSS size × DPR. */
-export function watchCanvas(canvas: HTMLCanvasElement): () => [number, number] {
-  const css = (w: number, h: number): [number, number] => [
-    Math.round(w * devicePixelRatio),
-    Math.round(h * devicePixelRatio),
-  ]
-  // Set now: the observer fires after layout, a frame may render first.
-  let size = css(canvas.clientWidth, canvas.clientHeight)
+/** Latest canvas size in device pixels; `onChange` after each resize. Safari has no device-pixel-content-box: CSS size × the current DPR. */
+export function watchCanvas(canvas: HTMLCanvasElement, onChange: () => void = () => {}) {
+  let css = [canvas.clientWidth, canvas.clientHeight]
+  let box: ResizeObserverSize | undefined
   const observer = new ResizeObserver(([entry]) => {
-    const box = entry?.devicePixelContentBoxSize?.[0]
     if (entry) {
-      size = box
-        ? [box.inlineSize, box.blockSize]
-        : css(entry.contentRect.width, entry.contentRect.height)
+      box = entry.devicePixelContentBoxSize?.[0]
+      css = [entry.contentRect.width, entry.contentRect.height]
     }
+    onChange()
   })
   try {
     observer.observe(canvas, { box: 'device-pixel-content-box' })
@@ -20,7 +15,13 @@ export function watchCanvas(canvas: HTMLCanvasElement): () => [number, number] {
   catch {
     observer.observe(canvas)
   }
-  return () => size
+  // shortcut: Safari reports no resize on a DPR-only change, so an on-demand canvas picks up the new DPR at its next invalidation; add a resolution media query if that shows.
+  return {
+    size: (): [number, number] => box
+      ? [box.inlineSize, box.blockSize]
+      : css.map(v => Math.round(v * devicePixelRatio)) as [number, number],
+    dispose: () => observer.disconnect(),
+  }
 }
 
 /** Scales [w, h] down to at most `max` pixels, keeping the aspect ratio; never below 1×1. */

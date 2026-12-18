@@ -2,7 +2,8 @@
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
-export async function serve(port = 8080) {
+// `isolated: false` serves a host without cross-origin isolation (M24 R3).
+export async function serve(port = 8080, { isolated = true } = {}) {
   const server = await createServer({
     configFile: false,
     root: fileURLToPath(new URL('../apps/playground', import.meta.url)),
@@ -12,7 +13,9 @@ export async function serve(port = 8080) {
       // Test and bench pages must not reload when someone saves a file mid-run.
       hmr: port !== 0,
       strictPort: true,
-      headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+      headers: isolated
+        ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
+        : {},
     },
   })
   await server.listen()

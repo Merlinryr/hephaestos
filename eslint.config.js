@@ -12,7 +12,12 @@ export default antfu(
     ],
   },
   {
-    files: ['tools/**', 'tests/gpu/**', 'apps/*/src/main.ts'],
+    files: [
+      'tools/**',
+      'tests/gpu/**',
+      'apps/*/src/main.ts',
+      'apps/*/src/web.ts',
+    ],
     languageOptions: {
       globals: { __heph: 'readonly' },
     },

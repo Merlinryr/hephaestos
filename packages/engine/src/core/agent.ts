@@ -3,6 +3,7 @@ import type { Gpu } from '../gpu/device'
 import type { Engine } from './engine'
 import { timestampResolution } from '../gpu/probe'
 import { isTier, TIERS } from '../gpu/tier'
+import { instantiateWasm } from '../wasm/loader'
 import { logs } from './log'
 
 type Fns = Record<string, (...args: never[]) => unknown>
@@ -34,6 +35,9 @@ export function registerCapture(capture: (name: string) => Promise<string>): voi
 }
 
 export function installAgentApi(engine: Engine): void {
+  // The engine itself never loads WASM (M24 R3); the agent reports its version.
+  let version = 0
+  void instantiateWasm().then(w => version = w.heph_version())
   const gpu = (): Gpu => {
     if (!engine.gpu || engine.status === 'lost' || engine.status === 'error')
       throw new Error(`engine is ${engine.status}`)
@@ -42,7 +46,7 @@ export function installAgentApi(engine: Engine): void {
   Object.assign(api, {
     state: () => ({
       status: engine.status,
-      version: engine.version,
+      version,
       clock: engine.clock.status,
       steps: engine.clock.steps,
       renderScale: engine.renderScale,

@@ -59,10 +59,12 @@ export interface GpuOptions {
   powerPreference?: GPUPowerPreference
   /** Skips the startup benchmark (URL override, or the tier kept across a device loss). */
   tier?: Tier
+  /** 'premultiplied' composites the canvas over the page: passes write premultiplied color. */
+  alphaMode?: GPUCanvasAlphaMode
 }
 
 /** Undefined when the browser has no WebGPU adapter or canvas context. */
-export async function createGpu(canvas: HTMLCanvasElement, { caps: mode = 'full', powerPreference, tier }: GpuOptions = {}): Promise<Gpu | undefined> {
+export async function createGpu(canvas: HTMLCanvasElement, { caps: mode = 'full', powerPreference, tier, alphaMode = 'opaque' }: GpuOptions = {}): Promise<Gpu | undefined> {
   const adapter = 'gpu' in navigator
     ? await navigator.gpu.requestAdapter(powerPreference
         ? { powerPreference }
@@ -83,7 +85,7 @@ export async function createGpu(canvas: HTMLCanvasElement, { caps: mode = 'full'
   })
   device.onuncapturederror = e => log(`gpu error: ${e.error.message}`)
   const format = navigator.gpu.getPreferredCanvasFormat()
-  context.configure({ device, format, alphaMode: 'opaque' })
+  context.configure({ device, format, alphaMode })
   const { info } = adapter
   const caps: Caps = Object.freeze({
     mode,

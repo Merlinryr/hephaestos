@@ -15,6 +15,7 @@ Read the milestone's Relations, open R/V/VA and latest Log. Check the actual imp
 | `pnpm check` | Rebuild WASM, check generated layouts, typecheck, lint, Vitest and Rust tests. |
 | `pnpm size` | Gzip entry budgets and agent runtime leak check. Build WASM first on a clean checkout. |
 | `pnpm test:gpu` and `pnpm test:gpu --caps=min` | SwiftShader goldens, full and reduced feature paths. Preserve diff images on failure. |
+| `pnpm test:web` | M24 V1–V3 on `/web.html` without cross-origin isolation: SSR import, denied adapter, transparency and pointer at DPR 1 and 2, zero submissions when idle, offscreen or hidden, 20 mount/dispose cycles. |
 | `pnpm test:debug`, `pnpm test:geo` | Toolkit and geometry-specific checks. See scripts for real adapter requirements. |
 | `pnpm verify` | Check, size and default GPU goldens. Run reduced-capability and specialized tests separately. |
 | `pnpm caps` | Browser capabilities under `bench/caps/`. |
