@@ -1,5 +1,5 @@
 import type { Plan } from './compile'
-import type { BufferDecl, Size, TextureDecl } from './pass'
+import type { BufferDecl, ResourceDecl, Size, TextureDecl } from './pass'
 import { TEXEL_BYTES } from '../gpu/conventions'
 import { isTexture, lifetime } from './compile'
 
@@ -19,8 +19,8 @@ export function textureSize(decl: TextureDecl, render: Size, output: Size): Size
     ? 2 ** Math.ceil(Math.log2(n))
     : n
   return [
-    Math.max(1, Math.round(side(w) * s)),
-    Math.max(1, Math.round(side(h) * s)),
+    Math.max(1, Math.ceil(side(w) * s)),
+    Math.max(1, Math.ceil(side(h) * s)),
   ]
 }
 
@@ -38,13 +38,19 @@ function texels(decl: TextureDecl, [w, h]: Size): number {
   return n * (decl.layers ?? 1)
 }
 
+export function retainOnResize(decl: ResourceDecl): boolean {
+  return !!decl.retainOnResize && (!isTexture(decl) || (!!decl.size && lifetime(decl) === 'persistent'))
+}
+
 /** GPU memory per plan slot. History slots hold two textures, swapped by frame parity. */
-export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Factory<T, B>) {
+export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Factory<T, B>, previous?: (T | B)[][]) {
   const names = plan.slots.map((_, i) => Object.keys(plan.resources).filter(n => plan.resources[n]!.slot === i).join('+'))
   const bytes: number[] = []
   const slots = plan.slots.map((decl, i) => {
     if (!isTexture(decl)) {
       bytes.push(decl.size)
+      if (retainOnResize(decl) && previous?.[i])
+        return previous[i]
       return [
         make.buffer(`graph/${names[i]}`, decl),
       ]
@@ -54,6 +60,8 @@ export function allocate<T, B>(plan: Plan, render: Size, output: Size, make: Fac
       ? 2
       : 1
     bytes.push(texels(decl, size) * (TEXEL_BYTES[decl.format] ?? 0) * count)
+    if (retainOnResize(decl) && previous?.[i])
+      return previous[i]
     return Array.from({ length: count }, (_, k) => make.texture(`graph/${names[i]}${count > 1
       ? `#${k}`
       : ''}`, decl, size))

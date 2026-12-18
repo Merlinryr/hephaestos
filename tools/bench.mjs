@@ -1,4 +1,4 @@
-// pnpm bench [scene | all] [--profile=dev] [--runs=3] [--warmup=120] [--frames=300] [--tier=high] [--moving] [--geometry] [--deferred] [--gate]
+// pnpm bench [scene | all] [--profile=dev] [--runs=3] [--warmup=120] [--frames=300] [--tier=high] [--moving] [--geometry] [--deferred] [--gi=0|1|rc|probes] [--gate]
 // Real adapter, 1080p. Per scene: cold start, then isolated runs (serialized frames, scale 1) in alternating scene order, raw CPU and
 // per-pass GPU samples, tracked GPU memory. --moving adds a throughput run with the loop, clock and DRS live.
 // Writes bench/reports/<device>/<commit>[-dirty]/<scene>.json. --gate exits 1 unless every scene passes (tools/gate.mjs).
@@ -26,6 +26,12 @@ const scenes = arg === 'all'
 const [runs, warmup, frames] = [+opt('runs', 3), +opt('warmup', 120), +opt('frames', 300)]
 // Pinned: the startup tier benchmark picks differently under load (ACCEPTANCE isolation).
 const deferred = args.includes('--deferred')
+const replay = opt('replay', '')
+if (!['', 'pan', 'sun'].includes(replay))
+  throw new Error('--replay expects pan or sun')
+const gi = opt('gi')
+if (gi !== undefined && !['0', '1', 'rc', 'probes'].includes(gi))
+  throw new Error('--gi expects 0, 1, rc or probes')
 const tier = opt('tier', 'high')
 const name = opt('profile', 'dev')
 const profiles = JSON.parse(readFileSync(new URL('../bench/profiles.json', import.meta.url), 'utf8'))
@@ -128,10 +134,26 @@ function hooks(texel) {
 }
 
 async function isolated(page) {
-  return page.evaluate(async ({ warmup, frames }) => {
+  return page.evaluate(async ({ warmup, frames, replay }) => {
     await __heph.frames(warmup)
     globalThis.__bench.reset()
-    const { cpuMs } = await __heph.frames(frames)
+    const cpuMs = []
+    if (replay) {
+      const { yaw } = __heph.camera.get()
+      for (let i = 0; i < frames; i++) {
+        const phase = i * Math.PI * 2 / frames
+        __heph.camera.set({ yaw: yaw - 0.6 * Math.sin(phase) })
+        if (replay === 'sun')
+          __heph.hour(8 + i / frames)
+        cpuMs.push(...(await __heph.frames(1)).cpuMs)
+      }
+      __heph.camera.set({ yaw })
+      if (replay === 'sun')
+        __heph.hour(8)
+    }
+    else {
+      cpuMs.push(...(await __heph.frames(frames)).cpuMs)
+    }
     const passes = __heph.graph().passes.map(p => p.name)
     return {
       cpuMs,
@@ -139,18 +161,26 @@ async function isolated(page) {
       renderScale: __heph.state().renderScale,
       ...globalThis.__bench.gpu(passes),
     }
-  }, { warmup, frames })
+  }, { warmup, frames, replay })
 }
 
 // Frames encoded per second until the queue drains; rAF intervals are a pacing proxy. CPU per frame is not exposed by the loop.
 async function moving(page) {
-  return page.evaluate(async ({ warmup, frames }) => {
+  return page.evaluate(async ({ warmup, frames, replay }) => {
+    const yaw = replay
+      ? __heph.camera.get().yaw
+      : 0
     __heph.clock.resume()
     const raf = n => new Promise((resolve) => {
       const ms = []
       const scale = []
       let last = performance.now()
       const tick = (t) => {
+        if (replay) {
+          __heph.camera.set({ yaw: yaw - 0.6 * Math.sin(ms.length * Math.PI * 2 / n) })
+          if (replay === 'sun')
+            __heph.hour(8 + ms.length / n)
+        }
         ms.push(t - last)
         scale.push(__heph.state().renderScale)
         last = t
@@ -180,7 +210,7 @@ async function moving(page) {
       cpuMsRollingMedian: __heph.profile().frame.cpuMs,
       ...globalThis.__bench.gpu(passes),
     }
-  }, { warmup, frames })
+  }, { warmup, frames, replay })
 }
 
 // Developer features stop timestamp queries being quantized to 100 µs.
@@ -190,6 +220,7 @@ function query(scene) {
   return {
     scene,
     ...(deferred && { passes: 'geometry.cull,deferred' }),
+    ...(gi !== undefined && { gi }),
     ...(tier && { tier }),
   }
 }
@@ -277,7 +308,17 @@ for (const [scene, rep] of Object.entries(reports)) {
     dpr: 1,
     renderScale: rep.renderScale,
     tier: rep.tier,
-    preset: { tier: rep.tier, caps: mode, passes: rep.passes },
+    replay,
+    preset: {
+      tier: rep.tier,
+      caps: mode,
+      passes: rep.passes,
+      ...(gi !== undefined && {
+        gi: gi === '1' || gi === '0'
+          ? gi === '1'
+          : gi,
+      }),
+    },
     features,
     warmup,
     frames,
@@ -302,7 +343,12 @@ for (const [scene, rep] of Object.entries(reports)) {
   report.gate = gate(report, profiles)
   const dir = new URL(`../bench/reports/${device.id}/${build.commit}${build.dirty ? '-dirty' : ''}/`, import.meta.url)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(new URL(`${scene}${deferred ? '-deferred' : ''}.json`, dir), `${JSON.stringify(report)}\n`)
+  const variant = gi === undefined
+    ? ''
+    : `-gi${gi}`
+  writeFileSync(new URL(`${scene}${deferred ? '-deferred' : ''}${variant}${replay
+    ? `-${replay}`
+    : ''}.json`, dir), `${JSON.stringify(report)}\n`)
 
   const f = ms => ms == null
     ? 'n/a'

@@ -7,6 +7,9 @@
 #if AO
 @group(1) @binding(4) var ao:texture_2d<f32>;
 #endif
+#if WORLD_GI
+#include "shading/probe-sample.wgsl"
+#endif
 #if GI
 @group(1) @binding(GI_SLOT) var indirect:texture_2d<f32>;
 #endif
@@ -14,6 +17,15 @@
 @group(1) @binding(VIS_SLOT) var visibility:texture_2d<f32>;
 #endif
 @group(1) @binding(HDR_SLOT) var hdr:texture_storage_2d<rgba16float,write>;
+#if SAVE_OPAQUE
+@group(1) @binding(HISTORY_SLOT) var opaque:texture_storage_2d<rgba16float,write>;
+#endif
+fn storeLight(q:vec2i,color:vec3f){
+ textureStore(hdr,q,vec4f(color,1));
+#if SAVE_OPAQUE
+ textureStore(opaque,q,vec4f(color,1));
+#endif
+}
 @compute @workgroup_size(8,8)
 fn main(@builtin(global_invocation_id) id:vec3u){
  if any(id.xy>=textureDimensions(depth)){return;}
@@ -29,7 +41,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   let horizon=mix(env.sky.rgb,env.radiance.rgb,(0.36+0.5*low*low)*up);
   let sky=mix(horizon,env.sky.rgb*vec3f(0.35,0.66,1),sqrt(clamp(-v.y,0,1)));
   let a=max(dot(-v,l),0.0);
-  textureStore(hdr,q,vec4f(sky+sun*(0.06*pow(a,3)*low*low+0.14*pow(a,24)+3.0*smoothstep(0.9997,0.9999,a)),1));return;
+  storeLight(q,sky+sun*(0.06*pow(a,3)*low*low+0.14*pow(a,24)+3.0*smoothstep(0.9997,0.9999,a)));return;
  }
  let g=textureLoad(normals,q,0);
  let n=decode(g);
@@ -54,14 +66,23 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 #if SHADOWS
  vis=textureLoad(visibility,q,0).x;
 #endif
- var ambient=mix(vec3f(0.15,0.105,0.075)*clamp(env.sun.w/4,0.15,1),env.sky.rgb*0.52,n.y*0.5+0.5);
-#if AO
- ambient*=textureLoad(ao,q,0).x;
-#endif
 #if GI
- ambient+=textureLoad(indirect,q,0).rgb;
+ var ambient=textureLoad(indirect,q,0).rgb;
+#else
+ var ambient=skyAmbient(env,n);
+#if WORLD_GI
+ ambient=sampleField(p,n,ambient);
+#endif
+#endif
+#if AO
+#if WORLD_GI
+ // The filtered field cannot resolve sub-cell contact occlusion.
+ ambient*=mix(1.0,textureLoad(ao,q,0).x,0.78);
+#else
+ ambient*=mix(1.0,textureLoad(ao,q,0).x,0.2);
+#endif
 #endif
  let diffuse=base.rgb*(1-mat.params.x);
  let color=diffuse*ambient*base.a+sun*nl*vis*((1-f)*diffuse+spec)/3.141593+base.rgb*mat.params.y+localLights(p,n,v);
- textureStore(hdr,q,vec4f(color,1));
+ storeLight(q,color);
 }

@@ -16,6 +16,7 @@ export function createSceneGpu(scene: Scene) {
     meshes,
     enableMotion() { motion = true },
     get motion() { return motion },
+    get edited() { return dirty.length > 0 },
     get previous() { return prior?.buffer },
     finishMotion(encoder: GPUCommandEncoder) {
       if (!prior)

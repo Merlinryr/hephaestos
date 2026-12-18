@@ -10,7 +10,7 @@ import { memo } from '../utils/memo'
 import { FrameUniformsLayout, writeFrameUniforms } from '../wasm/layout.gen'
 import { compile, isTexture, lifetime } from './compile'
 import { CANVAS } from './pass'
-import { allocate, mipCount, textureSize } from './pool'
+import { allocate, mipCount, retainOnResize, textureSize } from './pool'
 import { createProfiler } from './profiler'
 
 const layouts = new WeakMap<GPUDevice, Map<string, GPUBindGroupLayout>>()
@@ -35,6 +35,7 @@ function identity(): FrameUniforms['view'] {
 
 export function createGraph(onFrame: (t: Timing) => void) {
   let passes: Pass[] = []
+  let active: Pass[] = []
   const disabled = new Set<string>()
   let plan: Plan | undefined
   let dev: { gpu: Gpu, profiler: Profiler, buffer: GPUBuffer, group: GPUBindGroup } | undefined
@@ -46,6 +47,8 @@ export function createGraph(onFrame: (t: Timing) => void) {
   let render: Size = [1, 1]
   let output: Size = [1, 1]
   let frame = 0
+  let previousJitter: FrameUniforms['jitter'] = [0, 0]
+  let stillFrames = 0
   const data = new DataView(new ArrayBuffer(FrameUniformsLayout.size))
   const uniforms: FrameUniforms = {
     view: identity(),
@@ -63,11 +66,17 @@ export function createGraph(onFrame: (t: Timing) => void) {
   }
 
   // Resize and render-scale changes land here too: new textures, then every pass rebuilds its bind groups.
-  function allocateAll(): void {
+  function allocateAll(resizing = false): void {
+    stillFrames = 0
     if (!dev || !plan)
       return
     const { gpu, group } = dev
-    pool?.slots.flat().forEach(o => o.destroy())
+    const previous = pool?.slots
+    const slots = plan.slots
+    previous?.forEach((objects, i) => {
+      if (!resizing || !retainOnResize(slots[i]!))
+        objects.forEach(o => o.destroy())
+    })
     const p = pool = allocate(plan, render, output, {
       texture: (name, d, size) => texture(gpu, name, {
         size: [...size, d.layers ?? 1],
@@ -79,7 +88,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
           : d.usage,
       }),
       buffer: (name, d) => buffer(gpu, name, d.size, d.usage),
-    })
+    }, resizing ? previous : undefined)
     const { access } = plan
     // Each pass resolves names to the versions it reads and writes.
     const at = (pass: Pass, n: string, mode: 'read' | 'write'): string => {
@@ -95,6 +104,9 @@ export function createGraph(onFrame: (t: Timing) => void) {
         caps: gpu.caps,
         frame: group,
         renderSize: render,
+        get historySlot() { return frame & 1 },
+        get previousJitter() { return previousJitter },
+        get stillFrames() { return stillFrames },
         outputSize: output,
         read: n => n === CANVAS
           ? canvas!
@@ -117,7 +129,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
     if (!dev)
       return
     const t0 = performance.now()
-    plan = compile(passes, disabled)
+    plan = compile(active, disabled)
     dev.profiler.reset(plan.order.map(p => p.name))
     allocateAll()
     log(`graph: ${plan.order.length} passes, ${plan.culled.length} culled, ${(performance.now() - t0).toFixed(2)} ms`)
@@ -126,7 +138,12 @@ export function createGraph(onFrame: (t: Timing) => void) {
   // Frames are skipped while passes rebuild device objects: new layouts must not meet old bind groups.
   async function rebuild(gpu: Gpu): Promise<void> {
     plan = undefined
-    await Promise.all(passes.map(p => p.restore?.(gpu)))
+    active = gpu.tier === 'low'
+      ? passes.flatMap(p => p.low === undefined
+          ? p
+          : p.low ?? [])
+      : passes
+    await Promise.all(active.map(p => p.restore?.(gpu)))
     recompile()
   }
 
@@ -198,7 +215,7 @@ export function createGraph(onFrame: (t: Timing) => void) {
         return
       render = r
       output = o
-      allocateAll()
+      allocateAll(true)
     },
     record(encoder: GPUCommandEncoder, target: GPUTexture, temporal = false): void {
       if (!dev || !plan)
@@ -207,6 +224,10 @@ export function createGraph(onFrame: (t: Timing) => void) {
       const order = plan.order
       canvas = target
       perFrame.forEach(pass => pass.setup!(ctxs.get(pass)!))
+      previousJitter = uniforms.jitter
+      stillFrames = temporal && uniforms.viewProj.every((v, i) => v === uniforms.prevViewProj[i])
+        ? stillFrames + 1
+        : 0
       Object.assign(uniforms, {
         frame,
         jitter: temporal && plan.order.some(p => p.name === 'post.taa')

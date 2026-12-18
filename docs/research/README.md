@@ -12,6 +12,8 @@ Use this as a selective reading list and an experiment queue. A publication esta
 
 ## Techniques worth reproducing
 
+[Window edges and temporal stability](2026-12-17_TEMPORAL_STABILITY.md) records the M07 cottage replay, its limitations and the evidence for each art reference.
+
 | Domain and prior work | Cheapest baseline | Hephaestos experiment and rejection signal |
 |---|---|---|
 | M06/M18 · [Nanite, SIGGRAPH 2021](https://advances.realtimerendering.com/s2021/index.html) | Per-mesh LOD, merged distant walls | Hierarchical cluster selection with bounded indirect slots. Reject cracks, CPU draw growth or higher total cost at equal projected error. |
@@ -39,7 +41,7 @@ The [SIGGRAPH 2026 Advances course](https://advances.realtimerendering.com/s2026
 ## Longer horizon
 
 1. **Continuous detail.** After M06, M17 and M20, replay the same camera through mesh, height-field, impostor and analytic bands. Keep object identity and material parameters stable. Compare with merged geometry before adding M18. Stop if transitions or atlas traffic erase the gain.
-2. **Progressive lighting.** After M09 and M24, compare fixed SSGI, a cached probe grid and selective refinement. Count frames to convergence, idle submissions and time to clear stale light after edits. Investigate radiance cascades separately, beginning with a 2D reference.
+2. **Progressive lighting.** After M09 and M24, compare fixed SSGI, a cached probe grid and selective refinement. Count frames to convergence, idle submissions and time to clear stale light after edits. The [M09 world-space trial](2026-12-18_WORLD_GI.md) brings the probe and radiance cascade comparison forward into the 3D cottage. M24 still owns idle refinement.
 3. **Shared simulation fields.** After M21–M23, try smoke, leaves and pointer-driven dust reading one velocity field. Extract an interface only after two consumers agree on coordinates, units and update cadence. Explore shallow water before 3D fluids.
 4. **Perceptual budgets.** After M14b, compare uniform resolution scaling with prioritized updates around motion, silhouettes and interaction. Blindly compare matched-cost captures. Keep the simpler controller when preference is unclear.
 5. **Art direction.** Test procedural patina, stylized foliage transmission, selective edges and palette-preserving grading on the same scenes. Review silhouettes and material identity across quality tiers. Keep controls understandable without shader edits.

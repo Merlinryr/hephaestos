@@ -18,6 +18,9 @@ export async function serve(port = 8080, { isolated = true } = {}) {
         : {},
     },
   })
+  // Shader globs live outside the playground root. Watch for new files as well as edits.
+  if (port !== 0)
+    server.watcher.add(fileURLToPath(new URL('../packages/engine/shaders', import.meta.url)))
   await server.listen()
   return server
 }

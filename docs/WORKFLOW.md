@@ -17,6 +17,9 @@ Read the milestone's Relations, open R/V/VA and latest Log. Check the actual imp
 | `pnpm test:gpu` and `pnpm test:gpu --caps=min` | SwiftShader goldens, full and reduced feature paths. Preserve diff images on failure. |
 | `pnpm test:web` | M24 V1–V3 on `/web.html` without cross-origin isolation: SSR import, denied adapter, transparency and pointer at DPR 1 and 2, zero submissions when idle, offscreen or hidden, 20 mount/dispose cycles. |
 | `pnpm test:debug`, `pnpm test:geo` | Toolkit and geometry-specific checks. See scripts for real adapter requirements. |
+| `pnpm test:temporal` | M07 V7. Jittered pan and stop at the cottage window, fixed edge mask, GI off/on and 75% render scale. |
+| `pnpm test:reconstruction` | M07 V8 and M09. Compare moving edges to a 3× linear resolution reference and check flat plaster for GI noise on low and mid. Add `--save` for settled PNGs in `target/`. |
+| `pnpm test:gi`, `pnpm test:gi --caps=min` | Screen-space color transfer, wall removal, odd sizes, history rejection and low-tier allocations. Compare `pnpm bench gi-cornell-cottage --tier=mid --gi=0` with `--gi=1`. |
 | `pnpm verify` | Check, size and default GPU goldens. Run reduced-capability and specialized tests separately. |
 | `pnpm caps` | Browser capabilities under `bench/caps/`. |
 | `pnpm bench:cpu`, `pnpm bench:drs`, `pnpm bench bricks-1m` | CPU scene costs, resolution control and isolated scene timings. Check whether the run was gated. |
@@ -41,7 +44,7 @@ const evidence = {
 h.clock.resume()
 ```
 
-Capture renders a frame. Keep the sequence identical across runs and avoid inserting extra captures into a temporal comparison. Use `h.profile()` for recent timings. Do not benchmark while capturing. Use the M05 debug tools for buffer and texture checks. The M15 comparison UI and lab namespace are planned. An equivalent manual and scripted action should share one command implementation and produce the same state.
+Capture renders a frame. `h.step(10)` advances ten ticks and renders once. To converge a temporal effect use `await h.frames(96)` or call `h.step()` once per frame. Switch debug views before resetting the clock because a graph rebuild discards history. Keep the sequence identical across runs and avoid inserting extra captures into a temporal comparison. Use `h.profile()` for recent timings. Do not benchmark while capturing. Use the M05 debug tools for buffer and texture checks. The M15 comparison UI and lab namespace are planned. An equivalent manual and scripted action should share one command implementation and produce the same state.
 
 ## Evidence to retain
 

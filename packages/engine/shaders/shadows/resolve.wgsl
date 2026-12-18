@@ -49,8 +49,17 @@ fn shadow(p:vec3f,n:vec3f,phase:f32)->vec3f{
 #endif
   var s=0.0;
   for(var j=0;j<taps;j++){
+#if WORLD_GI
+    // Compare before interpolation. Gather order is lower left, lower right, upper right, upper left.
+    let at=center+disk(j,taps,phase)*radius;
+    let f=fract(at-.5);
+    let z4=textureGather(maps,linearClamp,at/res,i);
+    let v=select(vec4f(0),vec4f(1),z4<=vec4f(z));
+    s+=mix(mix(v.w,v.z,f.x),mix(v.x,v.y,f.x),f.y);
+#else
     let b=textureLoad(maps,vec2i(center+disk(j,taps,phase)*radius),i,0);
     s+=select(0.0,1.0,b<=z);
+#endif
   }
   return vec3f(s/f32(taps),f32(i+1)/4,radius);
  }
@@ -64,7 +73,11 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  let uv=(vec2f(q)+.5)/frame.renderSize;
  let n=decode(textureLoad(normals,q,0));
  var r=vec3f(1,0,1);
+#if WORLD_GI
+ let phase=.37;
+#else
  let phase=fract(52.982*fract(dot(vec2f(q),vec2f(.06711056,.00583715)))+select(0.0,f32(frame.frame%16u)*.618,any(frame.jitter!=vec2f(0))))*6.283;
+#endif
  if d>0 && dot(n,env.sun.xyz)>0{
   let p=position(q,d);
   r=shadow(p,n,phase);
@@ -79,7 +92,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
    if a>c.z/max(c.w-CONTACT_THICKNESS.x,.001) && b<c.z/max(c.w-CONTACT_THICKNESS.y,.001){r.x*=.45;break;}
   }
 #endif
-  let prev=uv-textureLoad(velocity,q,0).xy;
+  let prev=uv-textureLoad(velocity,q,0).xy+(env.post.zw-frame.jitter)/frame.renderSize;
   let old=textureSampleLevel(history,linearClamp,prev,0);
   let width=sqrt(max(0.0,r.x*(1-r.x)))*1.5/r.z;
   if frame.frame>0u && abs(old.y-d)<d*.025 && all(prev>vec2f(0)) && all(prev<vec2f(1)){

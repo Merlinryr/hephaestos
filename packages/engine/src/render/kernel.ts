@@ -3,17 +3,22 @@ import type { Pass, ResourceDecl } from '../graph'
 import { computePipeline, sampler } from '../gpu'
 import { frameLayout } from '../graph'
 
-type Input = 'depth' | 'array' | 'float' | 'uint' | 'buffer' | 'sampler' | 'nearest'
-export function kernel(name: string, shader: string, inputs: Record<string, Input>, outputs: Record<string, ResourceDecl>, defines: Defines = {}, dispatch: 'render' | 'output' | 'single' = 'render'): Pass {
+type Input = (() => GPUBuffer) | 'depth' | 'array' | 'float' | 'uint' | 'buffer' | 'sampler' | 'nearest'
+export function kernel(name: string, shader: string, inputs: Record<string, Input>, outputs: Record<string, ResourceDecl>, defines: Defines = {}, dispatch: 'render' | 'output' | 'single' | 'half' | 'quarter' | number = 'render'): Pass {
   let pipeline: GPUComputePipeline
   let layout: GPUBindGroupLayout
+  // Graph resources remain fixed for one context except the two history slots.
+  // External arena buffers can grow independently, so always rebind those on setup.
+  const reusable = !Object.values(inputs).some(input => typeof input === 'function')
+    && !('canvas' in inputs || 'canvas' in outputs)
+  const groups = new WeakMap<object, GPUBindGroup[]>()
   let group: GPUBindGroup
   const bindings: GPUBindGroupLayoutEntry[] = []
   function add(desc: Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>) {
     bindings.push({ binding: bindings.length, visibility: GPUShaderStage.COMPUTE, ...desc })
   }
   for (const kind of Object.values(inputs)) {
-    if (kind === 'buffer') {
+    if (typeof kind === 'function' || kind === 'buffer') {
       add({
         buffer: { type: 'read-only-storage' },
       })
@@ -52,7 +57,7 @@ export function kernel(name: string, shader: string, inputs: Record<string, Inpu
   return {
     name,
     kind: 'compute',
-    reads: Object.keys(inputs).filter(n => inputs[n] !== 'sampler' && inputs[n] !== 'nearest'),
+    reads: Object.keys(inputs).filter(n => typeof inputs[n] !== 'function' && inputs[n] !== 'sampler' && inputs[n] !== 'nearest'),
     writes: Object.keys(outputs),
     resources: outputs,
     async restore(gpu) {
@@ -72,11 +77,19 @@ export function kernel(name: string, shader: string, inputs: Record<string, Inpu
       })
     },
     setup(ctx) {
+      const slot = ctx.historySlot
+      const cached = groups.get(ctx)
+      if (slot !== undefined && cached?.[slot]) {
+        group = cached[slot]
+        return
+      }
       const resources: GPUBindingResource[] = []
       for (const [key, kind] of Object.entries(inputs)) {
-        if (kind === 'buffer') {
+        if (typeof kind === 'function' || kind === 'buffer') {
           resources.push({
-            buffer: ctx.buffer(key),
+            buffer: typeof kind === 'function'
+              ? kind()
+              : ctx.buffer(key),
           })
         }
         else if (kind === 'sampler') {
@@ -104,6 +117,11 @@ export function kernel(name: string, shader: string, inputs: Record<string, Inpu
         layout,
         entries: resources.map((resource, binding) => ({ binding, resource })),
       })
+      if (reusable && slot !== undefined) {
+        const pair = cached ?? []
+        pair[slot] = group
+        groups.set(ctx, pair)
+      }
     },
     record(encoder, ctx) {
       for (const [key, o] of Object.entries(outputs)) {
@@ -117,9 +135,21 @@ export function kernel(name: string, shader: string, inputs: Record<string, Inpu
       const [x, y] = dispatch === 'output'
         ? ctx.outputSize
         : ctx.renderSize
-      if (dispatch === 'single')
+      if (typeof dispatch === 'number') {
+        pass.dispatchWorkgroups(dispatch)
+      }
+      else if (dispatch === 'single') {
         pass.dispatchWorkgroups(1)
-      else pass.dispatchWorkgroups(Math.ceil(x / 8), Math.ceil(y / 8))
+      }
+      else {
+        const span = {
+          render: 8,
+          output: 8,
+          half: 16,
+          quarter: 32,
+        }[dispatch]
+        pass.dispatchWorkgroups(Math.ceil(x / span), Math.ceil(y / span))
+      }
       pass.end()
     },
   }

@@ -9,3 +9,6 @@ fn position(px:vec2i,z:f32)->vec3f {
  return h.xyz/h.w;
 }
 fn decode(g:vec4u)->vec3f{return octDecode(vec2f(g.xy)/65535.0*2.0-1.0);}
+fn skyAmbient(e:Environment,n:vec3f)->vec3f {
+ return mix(vec3f(0.15,0.105,0.075)*clamp(e.sun.w/4,0.15,1),e.sky.rgb*0.52,n.y*0.5+0.5);
+}

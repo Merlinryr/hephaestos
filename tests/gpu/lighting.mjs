@@ -116,6 +116,28 @@ async function reset(taa, action) {
   return pixels(p, shot)
 }
 try {
+  const room = { scene: 'gi-cornell-cottage', taa: 0 }
+  const sky = await still({ ...room, ao: 0 })
+  assert.equal((await page.evaluate(() => __heph.graph())).resources.ao, undefined)
+  const shaded = await still(room)
+  const delta = error(sky, shaded)
+  console.log({ aoMeanAbsoluteRGB: delta })
+  assert(delta > 0 && delta < 0.03, 'contact shading inactive or excessive')
+  assert(shaded.every((v, i) => v <= sky[i] + 1), 'AO brightened the room')
+  await page.setViewportSize({ width: 301, height: 173 })
+  await page.waitForFunction(() => document.querySelector('canvas').width === 301)
+  const ao = await page.evaluate(async () => {
+    __heph.capture()
+    const values = (await __heph.read('ao')).values.filter((_, i) => i % 4 === 0)
+    return {
+      count: values.length,
+      min: Math.min(...values),
+      max: Math.max(...values),
+    }
+  })
+  console.log({ ao })
+  assert.equal(ao.count, 301 * 173)
+  assert(ao.min < 0.8 && ao.max >= 0.99, 'missing contacts or open surfaces')
   const history = {}
   for (const a of [
     'cut',

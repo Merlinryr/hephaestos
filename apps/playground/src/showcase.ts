@@ -2,10 +2,10 @@ import type { EntityJson, SceneGpu, WallDesc } from '@heph/engine'
 import { box, surfaceColor } from '@heph/engine'
 
 type V = [number, number, number]
-export function showcase(world: SceneGpu, mode: 'materials' | 'thin' | 'cottage') {
+export function showcase(world: SceneGpu, mode: 'materials' | 'thin' | 'cottage' | 'cornell') {
   const entities: EntityJson[] = []
   const walls: WallDesc[] = []
-  function block(size: V, pos: V, color: string, angle = 0, material = 0) {
+  function block(size: V, pos: V, color: string, angle = 0, material = 0, yaw = 0) {
     const key = `block-${size.join('/')}`
     const mesh = world.meshes.names[key] ?? world.meshes.add(box(size), key)
     entities.push({
@@ -13,12 +13,19 @@ export function showcase(world: SceneGpu, mode: 'materials' | 'thin' | 'cottage'
       material: surfaceColor(color, material),
       transform: {
         pos,
-        rot: [
-          0,
-          0,
-          Math.sin(angle / 2),
-          Math.cos(angle / 2),
-        ],
+        rot: yaw
+          ? [
+              0,
+              Math.sin(yaw / 2),
+              0,
+              Math.cos(yaw / 2),
+            ]
+          : [
+              0,
+              0,
+              Math.sin(angle / 2),
+              Math.cos(angle / 2),
+            ],
       },
     })
   }
@@ -48,6 +55,30 @@ export function showcase(world: SceneGpu, mode: 'materials' | 'thin' | 'cottage'
       material,
       transform: { pos, scale },
     })
+  }
+  if (mode === 'cornell') {
+    const plaster = '#ede0c6'
+    const sage = '#49866a'
+    block([4.5, 0.18, 4.2], [0, 2.68, 0], '#d6baa0')
+    for (const z of [-2, 2])block([4.5, 2.75, 0.2], [0, 1.375, z], plaster)
+    block([0.25, 2.75, 4], [-2.125, 1.375, 0], '#b74b39')
+    for (const z of [-1.35, 1.35])block([0.25, 2.75, 1.3], [2.125, 1.375, z], sage)
+    block([0.25, 1, 1.4], [2.125, 0.5, 0], sage)
+    block([0.25, 0.55, 1.4], [2.125, 2.475, 0], sage)
+    block([0.5, 0.09, 1.65], [2, 1, 0], trim)
+    for (const z of [-0.7, 0, 0.7])block([0.15, 1.24, 0.055], [1.97, 1.61, z], timber)
+    block([0.15, 0.05, 1.42], [1.97, 1.78, 0], timber)
+    block([0.2, 0.11, 1.65], [1.97, 2.22, 0], timber)
+    for (const z of [-0.65, 0.65])block([4, 0.14, 0.14], [0, 2.53, z], timber)
+    for (const x of [-1.97, 1.97])block([0.08, 0.13, 3.8], [x, 0.29, 0], timber)
+    block([4, 0.13, 0.08], [0, 0.29, -1.87], timber)
+    for (const x of [-1.92, 1.92])block([0.16, 2.4, 0.16], [x, 1.42, -1.82], timber)
+    block([4, 0.16, 0.18], [0, 2.49, -1.81], timber)
+    // Two neutral receivers for comparing color bleed against contact shading.
+    block([0.82, 1.18, 0.8], [-0.98, 0.82, -0.85], plaster, 0, 0, -0.38)
+    block([0.86, 0.36, 0.86], [0.52, 0.41, -0.55], plaster, 0, 0, 0.32)
+    tuft([0.52, 0.94, -0.55], 0.7, plaster)
+    return { entities, walls }
   }
   if (mode === 'cottage') {
     let seed = 3819

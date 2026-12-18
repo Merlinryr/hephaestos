@@ -47,3 +47,18 @@ it('drops render scale under load and recovers with hysteresis', () => {
     d.sample(FRAME_BUDGET_MS * 0.9)
   expect(d.scale).toBe(0.55)
 })
+
+it('preserves the upper median decision after long periods at native resolution', () => {
+  const d = createDrs(0.5, 10)
+  for (let i = 0; i < 7200; i++)
+    d.sample(10)
+  for (let i = 0; i < 7199; i++)
+    d.sample(11)
+  expect(d.scale).toBe(1)
+  expect(d.sample(11)).toBe(true)
+  expect(d.scale).toBe(0.95)
+  for (let i = 0; i < 14; i++)
+    d.sample(11)
+  expect(d.scale).toBe(0.95)
+  expect(d.sample(11)).toBe(true)
+})

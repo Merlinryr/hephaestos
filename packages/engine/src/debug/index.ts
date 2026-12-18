@@ -1,6 +1,10 @@
 import { registerShaders } from '../gpu/shader'
 
-registerShaders(import.meta.glob<string>('../../shaders/debug/**/*.wgsl', { query: '?raw', import: 'default', eager: true }))
+registerShaders(import.meta.glob<string>('../../shaders/debug/**/*.wgsl', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}))
 
 export * from './basic'
 export * from './bench'

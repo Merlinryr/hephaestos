@@ -8,6 +8,8 @@
 - Enables: [M16](M16_TRANSMISSION.md), [M17](M17_OCTAHEDRAL_IMPOSTORS.md), [M18](M18_CLUSTER_LOD.md), [M19](M19_NEURAL_RENDERING.md), [M20](M20_SILHOUETTE_POM.md), [M21](M21_GPU_PARTICLES.md), [M22](M22_FLUID_SIMULATION.md), [M23](M23_PHYSICS.md), and GI alternatives compared against [M09](M09_GLOBAL_ILLUMINATION.md)
 - Decisions: architecture D11, §3b (slots), §4 (experiment folders)
 
+The [M09 world-space GI trial](../research/2026-12-18_WORLD_GI.md) supplies the initial probe and cascade comparison for the lab. Capture leaks, update spikes and stability before graduating either mode.
+
 ## Requirements
 Lanes: `lab` (R1–R8), `test` (R9). Runs in parallel with [M07](M07_DEFERRED_SHADING.md).
 

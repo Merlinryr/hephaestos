@@ -11,7 +11,7 @@ interface SceneFile {
   camera?: Partial<Camera>
   sun?: Sun
   lighting?: Lighting
-  showcase?: 'cottage' | 'materials' | 'thin'
+  showcase?: 'cottage' | 'materials' | 'thin' | 'cornell'
   seed?: number
   entities?: EntityJson[]
   glb?: { asset: string, materials: Record<string, string | number> }
@@ -25,6 +25,17 @@ const scenes = import.meta.glob<SceneFile>('../scenes/*.json', { import: 'defaul
 const name = params.get('scene') ?? 'clear'
 const file = await scenes[`../scenes/${name}.json`]?.()
 const lighting: Lighting = { ...file?.lighting }
+if (params.has('ao'))
+  lighting.ao = params.get('ao') !== '0'
+if (params.has('gi'))
+  lighting.gi = params.get('gi') !== '0'
+if (['rc', 'probes'].includes(params.get('gi') ?? '')) {
+  lighting.worldGI = params.get('gi') === 'rc'
+    ? 'rc'
+    : 'probes'
+  lighting.gi = false
+  lighting.ao ??= true
+}
 if (params.has('hour'))
   lighting.hour = Number(params.get('hour'))
 if (params.has('shadow'))
@@ -190,7 +201,10 @@ else {
     outputs.forEach((out, i) => spawnBricks(world.scene, out, brickMeshes(world.meshes, file.procgen![i]!.args.brick), BRICK_COLORS))
   }
   // `?passes=a,b` replaces the scene's list (tests).
-  const list = (params.get('passes')?.split(',') ?? file.passes ?? []) as (keyof typeof PASSES)[]
+  const defaults = lighting.worldGI && file.passes?.includes('debug.deferred')
+    ? ['geometry.cull', 'deferred']
+    : file.passes
+  const list = (params.get('passes')?.split(',') ?? defaults ?? []) as (keyof typeof PASSES)[]
   const passes = list.flatMap(p => PASSES[p]())
   // Scenes with a 3D world get the debug toolkit in dev: grid, view modes, and camera, scene and capture on __heph.
   toolkit = import.meta.env.DEV && file.entities
@@ -220,6 +234,8 @@ else {
   camera = () => engine.camera
   if (import.meta.env.DEV) {
     const agent = await import('@heph/engine/agent')
+    const { createStats } = await import('@heph/engine/debug')
+    const { hud } = await import('./components/organisms/hud')
     agent.installAgentApi(engine)
     agent.registerAgentApi('hour', (hour: number) => {
       lighting.hour = hour
@@ -229,8 +245,7 @@ else {
     })
     agent.registerAgentApi('culling', readCulling)
     const debug = toolkit?.attach(engine)
-    const { createStats } = await import('@heph/engine/debug')
-    ;(await import('./components/organisms/hud')).hud({
+    hud({
       engine,
       world,
       debug,

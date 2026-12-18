@@ -125,6 +125,10 @@ describe('graph compile', () => {
     expect(names(plan.order)).toContain('effect')
   })
 
+  it('covers partial 4x4 blocks at quarter resolution', () => {
+    expect(textureSize({ format: 'rgba16float', usage: 0x10, scale: 0.25 }, [301, 173], [1, 1])).toEqual([76, 44])
+  })
+
   it('sizes a pow2 mip chain and counts every level', () => {
     const hzb: TextureDecl = {
       format: 'r32float',
@@ -253,6 +257,34 @@ describe('graph compile', () => {
     expect(pool.write('hdr', 0)).toMatchObject({
       size: [100, 50],
     })
+  })
+
+  it('retains only fixed world caches on resize and clears them on reset', () => {
+    const plan = compile([
+      pass('bake', [], ['field', 'atlas', 'screen'], {
+        field: { size: 128, usage: 1, retainOnResize: true },
+        atlas: {
+          format: 'rgba16float',
+          size: [30, 60],
+          usage: 1,
+          lifetime: 'persistent',
+          retainOnResize: true,
+        },
+        screen: tex('history'),
+      }),
+      pass('present', ['field', 'atlas', 'screen'], ['canvas']),
+    ])
+    const make = {
+      texture: () => ({}),
+      buffer: () => ({}),
+    }
+    const a = allocate(plan, [100, 50], [100, 50], make)
+    const b = allocate(plan, [80, 40], [100, 50], make, a.slots)
+    expect(b.buffer('field')).toBe(a.buffer('field'))
+    expect(b.read('atlas', 1)).toBe(a.read('atlas', 0))
+    expect(b.read('screen', 1)).not.toBe(a.read('screen', 1))
+    const reset = allocate(plan, [80, 40], [100, 50], make)
+    expect(reset.buffer('field')).not.toBe(b.buffer('field'))
   })
 
   it('compiles 40 passes in under 1 ms', () => {

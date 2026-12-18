@@ -125,7 +125,9 @@ for (const s of scenes) {
   for (const [id, c] of cases) {
     if (s.golden.cases) {
       // select: an entity index; its gizmo shows (translate, world).
-      await page.evaluate(async ({ view, cam, select, hour }) => {
+      await page.evaluate(async ({ view, cam, select, hour, tier }) => {
+        if (tier)
+          await __heph.gpu.tier(tier)
         if (hour !== undefined)
           __heph.hour(hour)
         await __heph.view(view)
@@ -135,6 +137,7 @@ for (const s of scenes) {
           : __heph.scene.query()[select])
       }, {
         hour: c.hour,
+        tier: c.tier,
         view: c.view ?? 'lit',
         cam: {
           ...camera,
@@ -143,11 +146,16 @@ for (const s of scenes) {
         select: c.select,
       })
     }
-    const replay = () => page.evaluate(() => {
+    const replay = () => page.evaluate((frames) => {
       __heph.clock.reset()
-      __heph.step(10)
+      if (frames) {
+        for (let i = 0; i < frames; i++) __heph.step()
+      }
+      else {
+        __heph.step(10)
+      }
       return __heph.capture()
-    })
+    }, c.frames)
     const shot = await replay()
     if (s.brickLod !== undefined) {
       const flags = await page.evaluate(() => __heph.culling())
@@ -155,7 +163,7 @@ for (const s of scenes) {
         throw new Error(`${id}: missing LOD ${s.brickLod}`)
     }
     if (shot !== await replay()) {
-      console.error(`✗ ${id}: two replays of step(10) differ`)
+      console.error(`✗ ${id}: two replays differ`)
       failed = true
     }
     const ref = new URL(`${id}.png`, goldenDir)

@@ -48,6 +48,6 @@ export function createShadows(world: SceneGpu, opts: Lighting) {
     }, {
       'sun.visibility': { format: 'rgba8unorm', usage: flags },
       'sun.history': { format: 'rgba16float', usage: flags, lifetime: 'history' },
-    }, { ...fit, CONTACT: opts.contact !== false }),
+    }, { ...fit, WORLD_GI: !!opts.worldGI, CONTACT: opts.contact !== false }),
   ]
 }

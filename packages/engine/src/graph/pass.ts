@@ -18,9 +18,13 @@ export interface TextureDecl {
   /** Array layers (default 1). */
   layers?: number
   lifetime?: Lifetime
+  /** Only fixed-size persistent textures qualify. */
+  retainOnResize?: boolean
 }
 
 export interface BufferDecl {
+  /** Preserve a size-independent cache across resizes within the same plan. */
+  retainOnResize?: boolean
   size: number
   usage: GPUBufferUsageFlags
 }
@@ -35,6 +39,10 @@ export interface PassContext {
   /** Group 0: FrameUniforms. */
   readonly frame: GPUBindGroup
   readonly renderSize: Size
+  /** Ping-pong index within this resource allocation. */
+  readonly historySlot?: number
+  readonly previousJitter: readonly [number, number]
+  readonly stillFrames: number
   readonly outputSize: Size
   /** History resources: last frame's. `canvas` is the output texture. */
   read: (name: string) => GPUTexture
@@ -49,6 +57,8 @@ export interface PassContext {
  */
 export interface Pass {
   name: string
+  /** Low-tier implementation, or null to omit this pass and its resources. */
+  low?: Pass | null
   kind: 'render' | 'compute'
   reads: string[]
   writes: string[]

@@ -170,12 +170,23 @@ export function renderPanel({ engine, debug, lighting }: HudCtx): Panel {
       open: false,
       items: {
         'shadows': boot('shadow', lighting.shadows !== false),
+        'ambient occlusion': boot('ao', !!lighting.ao),
+        'GI': {
+          type: 'select',
+          options: ['sky', 'screen', 'probes', 'rc'],
+          get: () => lighting.worldGI ?? (lighting.gi ? 'screen' : 'sky'),
+          set: v => reloadWith('gi', v === 'sky'
+            ? '0'
+            : v === 'screen'
+              ? '1'
+              : v),
+        },
         'contact': boot('contact', lighting.contact !== false),
         'receiver mask': boot('mask', lighting.receiverMask !== false),
         'taa pass': boot('taa', lighting.taa !== false),
         'fixed': {
           type: 'text',
-          get: () => `ao ${!!lighting.ao} · gi ${!!lighting.gi} · cascades ${lighting.cascades ?? 3} · ${lighting.resolution ?? 'auto'} px · exposure ${lighting.exposure ?? 1}`,
+          get: () => `cascades ${lighting.cascades ?? 3} · ${lighting.resolution ?? 'auto'} px · exposure ${lighting.exposure ?? 1}`,
         },
       },
     }

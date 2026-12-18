@@ -1,0 +1,37 @@
+{
+  "golden": {
+    "cases": {
+      "ao": { "view": "ao" },
+      "mid": { "tier": "mid", "frames": 32 },
+      "indirect": { "tier": "mid", "view": "gi", "frames": 32 },
+      "high": { "tier": "high", "frames": 32 }
+    }
+  },
+  "clear": [0, 0, 0, 1],
+  "passes": ["geometry.cull", "deferred"],
+  "camera": {
+    "mode": "fly",
+    "position": [-0.32, 1.45, 1.81],
+    "yaw": -0.17,
+    "pitch": -0.12,
+    "fovY": 1.28
+  },
+  "lighting": {
+    "hour": 8,
+    "probeVolume": { "min": [-2, 0.23, -1.9], "size": [4, 2.36, 3.8] },
+    "ao": true,
+    "gi": true,
+    "exposure": 2.1,
+    "timeline": [
+      { "hour": 0, "sun": [0.5, 0.6, 1], "sky": [0.04, 0.07, 0.16], "power": 0 },
+      { "hour": 6, "sun": [1, 0.38, 0.15], "sky": [0.25, 0.23, 0.38], "power": 0.8 },
+      { "hour": 8, "sun": [1, 0.72, 0.4], "sky": [0.24, 0.37, 0.62], "power": 9 },
+      { "hour": 12, "sun": [1, 0.93, 0.78], "sky": [0.45, 0.77, 1.25], "power": 12 },
+      { "hour": 17, "sun": [1, 0.34, 0.08], "sky": [0.22, 0.34, 0.78], "power": 3.6 },
+      { "hour": 19, "sun": [1, 0.22, 0.09], "sky": [0.12, 0.11, 0.26], "power": 0 },
+      { "hour": 24, "sun": [0.5, 0.6, 1], "sky": [0.04, 0.07, 0.16], "power": 0 }
+    ]
+  },
+  "showcase": "cornell",
+  "entities": []
+}

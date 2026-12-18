@@ -55,36 +55,43 @@ export const VIEW_MODES: Record<string, (world: SceneGpu, content: Pass[]) => Pa
     'velocity',
     'roughness',
     'shadow',
+    'ao',
+    'gi',
+    'gi-samples',
     'cascades',
   ].map(mode => [
     mode,
     (_: SceneGpu, content: Pass[]) => {
-      const sun = mode === 'shadow' || mode === 'cascades'
-      const source = sun
-        ? 'sun.visibility'
-        : mode === 'velocity'
-          ? 'gbuffer.velocity'
-          : mode === 'albedo'
-            ? 'gbuffer.albedo'
-            : 'gbuffer.normal'
+      const source = ({
+        'shadow': 'sun.visibility',
+        'cascades': 'sun.visibility',
+        'velocity': 'gbuffer.velocity',
+        'albedo': 'gbuffer.albedo',
+        'ao': 'ao',
+        'gi': 'gi.diffuse',
+        'gi-samples': 'gi.diffuse',
+      })[mode] ?? 'gbuffer.normal'
       if (!content.some(p => p.writes.includes(source)))
         return []
+      const pass = createSamplePass({
+        name: `view.${mode}`,
+        shader: 'debug/inspect.wgsl',
+        vertex: 'fullscreen',
+        fragment: ({ 'ao': 'shadow', 'gi-samples': 'samples' })[mode] ?? mode,
+        sources: [source],
+        sampleTypes: {
+          [source]: source === 'gbuffer.normal'
+            ? 'uint'
+            : 'float',
+        },
+        target: 'hdr',
+        format: HDR_FORMAT,
+        defines: { INTEGER: source === 'gbuffer.normal' },
+      })
+      if (source === 'gi.diffuse')
+        pass.low = null
       return [
-        createSamplePass({
-          name: `view.${mode}`,
-          shader: 'debug/inspect.wgsl',
-          vertex: 'fullscreen',
-          fragment: mode,
-          sources: [source],
-          sampleTypes: {
-            [source]: source === 'gbuffer.normal'
-              ? 'uint'
-              : 'float',
-          },
-          target: 'hdr',
-          format: HDR_FORMAT,
-          defines: { INTEGER: source === 'gbuffer.normal' },
-        }),
+        pass,
         ...(mode === 'cascades'
           ? [
               createCascadeFrusta(),

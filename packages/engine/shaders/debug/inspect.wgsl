@@ -10,6 +10,11 @@
 #else
 @group(1) @binding(1) var src:texture_2d<f32>;
 @fragment fn albedo(in:Screen)->@location(0) vec4f{return textureLoad(src,vec2i(in.pos.xy),0);}
+@fragment fn gi(in:Screen)->@location(0) vec4f{return vec4f(textureLoad(src,vec2i(in.pos.xy),0).rgb,1);}
+@fragment fn samples(in:Screen)->@location(0) vec4f{
+ let count=textureLoad(src,vec2i(in.pos.xy),0).a;
+ return vec4f(vec3f(count/32),1);
+}
 @fragment fn velocity(in:Screen)->@location(0) vec4f{return vec4f(.5+textureLoad(src,vec2i(in.pos.xy),0).xy*16,0,1);}
 @fragment fn shadow(in:Screen)->@location(0) vec4f{return vec4f(vec3f(textureLoad(src,vec2i(in.pos.xy),0).x),1);}
 @fragment fn cascades(in:Screen)->@location(0) vec4f{

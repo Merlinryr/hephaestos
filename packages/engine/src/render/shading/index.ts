@@ -5,11 +5,13 @@ import { registerShaders } from '../../gpu/shader'
 import { kernel } from '../kernel'
 import { createSamplePass } from '../sample-pass'
 import { createShadows } from '../shadows'
+import { screenGI } from './gi'
+import { worldProbes } from './probes'
 
 export interface DayKey { hour: number, sun: Vec3, sky: Vec3, power: number }
 /** roughness overrides the G-buffer's per-pixel value when > 0. */
 export interface Surface { tint?: Vec3, roughness?: number, metalness?: number, emission?: number, grain?: number }
-export interface Lighting { materials?: Surface[], normalBias?: number, slopeBias?: number, ao?: boolean, gi?: boolean, lightingHistory?: boolean, opaqueCopy?: boolean, hour?: number, timeline?: DayKey[], shadows?: boolean, taa?: boolean, exposure?: number, contact?: boolean, receiverMask?: boolean, cascades?: 2 | 3 | 4, resolution?: number }
+export interface Lighting { materials?: Surface[], normalBias?: number, slopeBias?: number, ao?: boolean, gi?: boolean, worldGI?: 'rc' | 'probes', probeVolume?: { min: Vec3, size: Vec3 }, lightingHistory?: boolean, opaqueCopy?: boolean, hour?: number, timeline?: DayKey[], shadows?: boolean, taa?: boolean, exposure?: number, contact?: boolean, receiverMask?: boolean, cascades?: 2 | 3 | 4, resolution?: number }
 /** The default sun and sky over a day; `Lighting.timeline` replaces it. */
 export const DAY: DayKey[] = [
   {
@@ -82,14 +84,20 @@ export function sunlight(hour: number, keys = DAY) {
 }
 
 export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
-  registerShaders(Object.fromEntries(Object.entries(import.meta.glob<string>('../../../shaders/{shading,post,shadows}/*.wgsl', { query: '?raw', import: 'default', eager: true })).map(([path, code]) => [
+  const shaders = import.meta.glob<string>([
+    '../../../shaders/shading/*.wgsl',
+    '../../../shaders/post/*.wgsl',
+    '../../../shaders/shadows/*.wgsl',
+  ], { query: '?raw', import: 'default', eager: true })
+  registerShaders(Object.fromEntries(Object.entries(shaders).map(([path, code]) => [
     path.slice(3),
     code,
   ])))
   if (opts.resolution !== undefined && (!Number.isInteger(opts.resolution) || opts.resolution < 256))
     throw new RangeError('Shadow map resolution must be an integer >= 256')
-  const ao = opts.ao === true
-  const gi = opts.gi === true
+  const probes = opts.worldGI
+  const gi = !probes && opts.gi === true
+  const ao = opts.ao ?? (gi || !!probes)
   const shadows = opts.shadows !== false
   const taa = opts.taa !== false
   if (taa)
@@ -103,22 +111,63 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
   const fill = (): void => {
     for (let i = 0; i < 16; i++) {
       const mat = opts.materials?.[i]
-      data.set([
-        ...(mat?.tint ?? [1, 1, 1]),
-        mat?.grain ?? 0,
-      ], 12 + i * 8)
-      data.set([
-        mat?.metalness ?? (i >= 8
-          ? 0.65
-          : 0),
-        mat?.emission ?? (i === 15
-          ? 2
-          : 0),
-        mat?.roughness ?? 0,
-        0,
-      ], 16 + i * 8)
+      const offset = 12 + i * 8
+      data[offset] = mat?.tint?.[0] ?? 1
+      data[offset + 1] = mat?.tint?.[1] ?? 1
+      data[offset + 2] = mat?.tint?.[2] ?? 1
+      data[offset + 3] = mat?.grain ?? 0
+      data[offset + 4] = mat?.metalness ?? (i >= 8
+        ? 0.65
+        : 0)
+      data[offset + 5] = mat?.emission ?? (i === 15
+        ? 2
+        : 0)
+      data[offset + 6] = mat?.roughness ?? 0
     }
   }
+  const lighting = (bounce: boolean) => kernel('lighting.deferred', 'shading/light.wgsl', {
+    'environment': 'buffer',
+    'depth': 'depth',
+    'gbuffer.normal': 'uint',
+    'gbuffer.albedo': 'float',
+    ...(ao
+      ? { ao: 'float' as const }
+      : {}),
+    ...(probes
+      ? { 'gi.atlas': 'float' as const, 'gi.linear': 'sampler' as const, 'gi.volume': 'buffer' as const }
+      : {}),
+    ...(bounce
+      ? { 'gi.diffuse': 'float' as const }
+      : {}),
+    ...(shadows
+      ? { 'sun.visibility': 'float' as const }
+      : {}),
+  }, {
+    hdr,
+    ...(bounce && !opts.lightingHistory
+      ? {
+          'lighting.history': { format: 'rgba16float' as const, usage, lifetime: 'history' as const },
+        }
+      : {}),
+  }, {
+    SHADOWS: shadows,
+    AO: ao,
+    WORLD_GI: !!probes,
+    GI: bounce,
+    SAVE_OPAQUE: bounce && !opts.lightingHistory,
+    VIS_SLOT: 4 + Number(ao) + Number(bounce) + 3 * Number(!!probes),
+    VOLUME_SLOT: 6 + Number(ao),
+    LINEAR_SLOT: 5 + Number(ao),
+    GI_SLOT: 4 + Number(ao),
+    HDR_SLOT: 4 + Number(ao) + Number(bounce) + 3 * Number(!!probes) + Number(shadows),
+    HISTORY_SLOT: 5 + Number(ao) + Number(bounce) + Number(shadows),
+  })
+  const deferred = lighting(gi)
+  if (gi)
+    deferred.low = lighting(false)
+  const previous = gi
+    ? data.slice()
+    : undefined
   return [
     {
       name: 'lighting.environment',
@@ -134,37 +183,41 @@ export function createDeferred(world: SceneGpu, opts: Lighting = {}): Pass[] {
         data[7] = opts.normalBias ?? 0.45
         data[11] = opts.slopeBias ?? 0.75
         // TAA history weight; `taa: false` after creation turns blending off live.
+        const settled = world.edited
+          ? 0
+          : Math.min(1, ctx.stillFrames / 32)
         data[140] = opts.taa === false
           ? 0
-          : 0.87
+          : 0.89 + 0.045 * settled
+        if (previous) {
+          const changed = world.edited || data.some((v, i) => i >= 12 && i < 140 && v !== previous[i])
+          data[141] = Number(changed || data.subarray(0, 12).some((v, i) => Math.abs(v - previous[i]!) > 0.1))
+          previous.set(data)
+        }
+        data.set(ctx.previousJitter, 142)
         ctx.gpu.device.queue.writeBuffer(ctx.buffer('environment'), 0, data)
       },
     },
     ...(shadows
       ? createShadows(world, opts)
       : []),
-    kernel('lighting.deferred', 'shading/light.wgsl', {
-      'environment': 'buffer',
-      'depth': 'depth',
-      'gbuffer.normal': 'uint',
-      'gbuffer.albedo': 'float',
-      ...(ao
-        ? { ao: 'float' as const }
-        : {}),
-      ...(gi
-        ? { 'gi.diffuse': 'float' as const }
-        : {}),
-      ...(shadows
-        ? { 'sun.visibility': 'float' as const }
-        : {}),
-    }, { hdr }, {
-      SHADOWS: shadows,
-      AO: ao,
-      GI: gi,
-      VIS_SLOT: 4 + Number(ao) + Number(gi),
-      GI_SLOT: 4 + Number(ao),
-      HDR_SLOT: 4 + Number(ao) + Number(gi) + Number(shadows),
-    }),
+    ...(ao || gi
+      ? [
+          kernel('gi.gtao', 'shading/gtao.wgsl', { 'depth': 'depth', 'gbuffer.normal': 'uint' }, {
+            'ao.half': { format: 'rgba16float', scale: 0.5, usage },
+          }, {}, 'half'),
+          kernel('gi.resolve', 'shading/ao-resolve.wgsl', { 'depth': 'depth', 'gbuffer.normal': 'uint', 'ao.half': 'float' }, {
+            ao: { format: 'rgba8unorm', usage },
+          }),
+        ]
+      : []),
+    ...(probes
+      ? worldProbes(world, data, probes, opts.probeVolume)
+      : []),
+    ...(gi
+      ? screenGI(usage)
+      : []),
+    deferred,
     ...(opts.lightingHistory
       ? [
           kernel('lighting.history', 'shading/copy.wgsl', { hdr: 'float' }, {
